@@ -83,19 +83,20 @@ These three went up before Duff asked to review comments. After that, new commen
 2. NIGHTFARE playtesters thread:  
    https://old.reddit.com/r/aigamedev/comments/1y9ou9z/playtesters_wanted_nightfare_a_cozy_idle_game/19tfyqq1nqmjp/
 3. Software developer by day, part-time game dev thread:  
-   https://old.reddit.com/r/aigamedev/comments/1y9m2pj/software_developer_by_day_parttime_game_dev_by/  
-   (thread confirmed from the same session; fill in the exact comment permalink when recovered)
+   https://old.reddit.com/r/aigamedev/comments/1y9m2pj/software_developer_by_day_parttime_game_dev_by/19tfyr69c9dd1/
 
-### r/aigamedev Rush workflow post — going up tonight
+### r/aigamedev Rush workflow post — live
 
+Went live 2026-11-30 at about 7:41 PM America/Chicago, with the Demo | Project | Workflow flair.
+
+- Post: https://old.reddit.com/r/aigamedev/comments/1y9qbvk/line_cook_phone_only_no_pc_made_a_turn_based/
 - Sub: r/aigamedev
 - Flair: Demo | Project | Workflow (required for a free game post)
-- Link to include: https://3-eyedfox.itch.io/rush
+- Game link in the post: https://3-eyedfox.itch.io/rush
 - Share the real workflow and name the tools. That is required by this sub, and Duff chose that framing.
-- Tools to name: Claude Code, Codex, Foxboard/FLUX, the autoplay bot, the Eyes/godot-mcp setup, and CC0 audio. Foxboard is the Meshy-replacement experiment.
-- Live post link: _placeholder — add the URL after it is up_
+- Tools named: Claude Code, Codex, Foxboard/FLUX, the autoplay bot, the Eyes/godot-mcp setup, and CC0 audio. Foxboard is the Meshy-replacement experiment.
 
-Duff approved posting this and asked for replies on that post in his voice, with a summary of replies after they go out.
+Duff approved posting this and asked for replies on that post in his voice, with a summary of replies after they go out. A reply-check routine watches the post until 2026-12-07.
 
 ### itch.devlog and jam
 
