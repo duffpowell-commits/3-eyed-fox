@@ -1,0 +1,36 @@
+name: site
+# Pull requests build and check the site. Main also puts it live on GitHub Pages.
+# To pick up new game builds without changing anything: Actions > site > Run workflow.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node build.mjs
+      - run: tools/games.sh
+      - run: node build.mjs
+      - run: node tools/check.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+  live:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
