@@ -1,0 +1,49 @@
+:root{--bg:#0d0c0f;--panel:#17151a;--line:#3a332a;--gold:#b89a5a;--cream:#f1e6cf;--mute:#b4a992;--ember:#d9662b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--cream);font:400 1rem/1.6 Georgia,"Noto Serif",serif;-webkit-text-size-adjust:100%}
+img{display:block;max-width:100%;height:auto}
+a{color:var(--gold)}
+:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
+.wrap{max-width:68rem;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left))}
+header{border-bottom:1px solid var(--line)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem 1rem;padding-block:.5rem}
+.brand{display:flex;align-items:center;gap:.6rem;color:var(--cream);text-decoration:none;font-weight:700}
+.brand img{width:38px;height:37px;border:1px solid var(--gold);border-radius:50%}
+nav{display:flex;flex-wrap:wrap}
+nav a{color:var(--mute);text-decoration:none;padding:.6rem .55rem;font:600 .9rem system-ui,sans-serif}
+nav a:hover{color:var(--gold)}
+h1,h2,h3{line-height:1.15;margin:0 0 .5rem;text-wrap:balance}
+h1{font-size:clamp(2rem,8vw,3.4rem)}
+h2{font-size:clamp(1.6rem,5vw,2.3rem);color:var(--gold)}
+section{padding-block:3rem;border-bottom:1px solid var(--line)}
+.tag{display:inline-block;font:700 .7rem/1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;border:1px solid currentColor;border-radius:3px;padding:.4rem .5rem;color:var(--ember)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:.6rem 2rem;border-radius:999px;border:1px solid var(--gold);background:var(--gold);color:#16120a;font:800 1rem system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--cream)}
+
+/* Fox Gate: the eye opens once around the art. PLAY sits outside the clipped layer, so it works on frame one. */
+.gate{padding-block:1.25rem 2.5rem;text-align:center;background:radial-gradient(ellipse at 50% 30%,#3a1712 0,transparent 65%)}
+.eye{max-width:44rem;margin:0 auto 1rem;aspect-ratio:16/9;overflow:hidden;background:#12141c;border-radius:50%/50%;border:2px solid var(--gold);box-shadow:0 0 50px rgba(217,102,43,.28)}
+.eye img{width:100%;height:100%;object-fit:cover;animation:open 1.4s cubic-bezier(.6,0,.2,1) both}
+@keyframes open{from{clip-path:inset(49% 0)}to{clip-path:inset(0)}}
+.gate .actions{display:flex;gap:.75rem;justify-content:center;flex-wrap:wrap;margin-top:1rem}
+
+.peek{margin:1.5rem 0 0;max-width:44rem}
+.peek img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;border:1px solid var(--line)}
+.peek figcaption{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin-top:.6rem;color:var(--mute)}
+.peek button{min-height:44px;padding:.4rem 1rem;border-radius:999px;border:1px solid var(--gold);background:transparent;color:var(--cream);cursor:pointer;font:700 .9rem system-ui,sans-serif}
+.peek .note{flex-basis:100%;margin:0}
+
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr));margin-top:1.25rem}
+.card{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--c,var(--gold));border-radius:8px;padding:1.1rem}
+.card h3{font-size:1.25rem}
+.card p{margin:.6rem 0;color:var(--mute)}
+.card .tag{color:var(--c,var(--ember))}
+.devil{--c:#d9662b}.rush{--c:#e8b23a}.quest{--c:#6fb37a}.noot{--c:#c9584f}.lethe{--c:#7fa3b8}
+.ai{--c:#8fb0c9}
+.shots{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr));margin-top:1rem}
+form{display:flex;flex-wrap:wrap;gap:.6rem;max-width:32rem}
+input[type=email]{flex:1 1 14rem;min-height:52px;padding:0 1rem;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--cream);font-size:1rem}
+.small{font-size:.85rem;color:var(--mute)}
+footer{padding-block:2rem;text-align:center;color:var(--mute);font-size:.85rem}
+@media(max-width:600px){.eye{aspect-ratio:16/10}}
+@media(prefers-reduced-motion:reduce){.eye img{animation:none}}
