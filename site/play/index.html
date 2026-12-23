@@ -27,18 +27,20 @@ iframe{flex:1;width:100%;border:0;min-height:0}
   var STUCK = 30000, UNPACK = 120000, frame = document.querySelector("iframe"), help = document.querySelector(".help"), timer;
   function watch() {
     var seen = 0, moved = Date.now();
-    clearInterval(timer); help.hidden = true;
+    clearInterval(timer); hide();
     timer = setInterval(function () {
       var d; try { d = frame.contentDocument; } catch (e) { return done(); }
       var bar = d && d.getElementById("status-progress"), notice = d && d.getElementById("status-notice");
       if (notice && notice.style.display === "block") { clearInterval(timer); help.hidden = false; return; }
       if (d && d.readyState === "complete" && d.getElementById("canvas") && !d.getElementById("status")) return done();
       var p = bar && bar.max > 1 ? bar.value / bar.max : 0;
-      if (p > seen) { seen = p; moved = Date.now(); help.hidden = true; }
+      if (p > seen) { seen = p; moved = Date.now(); hide(); }
       else if (Date.now() - moved > (seen < 1 ? STUCK : UNPACK)) help.hidden = false; // keeps watching, a slow line can still recover
     }, 250);
   }
-  function done() { clearInterval(timer); help.hidden = true; }
+  function done() { clearInterval(timer); hide(); }
+  // Hiding a button that has the keyboard focus would lose it, so the focus moves on to the game.
+  function hide() { var had = help.contains(document.activeElement); help.hidden = true; if (had) frame.focus(); }
   help.querySelector("button").addEventListener("click", function () { frame.contentWindow.location.replace(frame.src); watch(); });
   watch();
 })();
