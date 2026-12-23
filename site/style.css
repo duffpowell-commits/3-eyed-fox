@@ -38,7 +38,7 @@ section{padding-block:3rem;border-bottom:1px solid var(--line)}
 .card h3{font-size:1.25rem}
 .card p{margin:.6rem 0;color:var(--mute)}
 .card .tag{color:var(--c,var(--ember))}
-.devil{--c:#d9662b}.rush{--c:#e8b23a}.quest{--c:#6fb37a}.noot{--c:#c9584f}.lethe{--c:#7fa3b8}
+.devil{--c:#d9662b}.rush{--c:#e8b23a}.quest{--c:#6fb37a}.noot{--c:#c9584f}.lethe{--c:#7fa3b8}.salt{--c:#4fa39a}
 .ai{--c:#8fb0c9}
 .face{float:right;width:88px;height:88px;margin:0 0 .5rem .75rem;border-radius:8px}
 .card .job{color:var(--cream);font:700 .9rem system-ui,sans-serif;margin:.2rem 0 .8rem}
