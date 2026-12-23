@@ -1,0 +1,122 @@
+{
+  "first": "devil",
+  "playHere": ["devil"],
+  "url": "https://3idfoxstudios.com/",
+  "itch": "https://3-eyedfox.itch.io/",
+  "headline": "One line cook. One phone. Three eyes.",
+  "about": "We make gritty, funny games that feel familiar to anyone who has worked a busy dinner service. All of them are free while we build them.",
+  "games": [
+    {
+      "id": "rush",
+      "name": "Rush",
+      "line": "Two cooks, three actions each, and a ticket rail that reads like a battle plan.",
+      "kind": "Kitchen tactics",
+      "hold": "upright",
+      "status": "In development",
+      "build": "https://github.com/duffpowell-commits/rush",
+      "play": "https://duffpowell-commits.github.io/Rush/",
+      "itch": "https://3-eyedfox.itch.io/rush",
+      "how": { "title": "How a night goes", "steps": [
+        ["Fire it", "Put a cook on a station and start the dish. The pan keeps cooking while you do something else."],
+        ["Plate it", "Get it off the heat before it burns."],
+        ["Run it", "Out the pass to the table. Let three tables walk and your night is over."]
+      ] },
+      "shots": [
+        ["rush_1", "Monday, 7:00. Two tickets up."],
+        ["rush_2", "Burger on, fries down."],
+        ["rush_3", "Mo heads for the pass."],
+        ["rush_4", "Table 10 is out."]
+      ],
+      "shotsFrom": "v0.1.179, the public build on Dec 23, 2026",
+      "peek": { "then": "rush_then", "thenDate": "Nov 25, 2026", "now": "rush_1", "nowDate": "Dec 23, 2026", "note": "The first minute of the first night. The kitchen got painted, the cooks got bodies, and the tickets turned into paper." },
+      "done": ["Two cooks, three actions, six nights from Monday to Saturday", "Nights that get meaner: critics, heat waves, a party of twelve", "Upgrades you buy with your tips"],
+      "not": ["The intro says Friday. The first night is Monday", "The difficulty is still being worked out"]
+    },
+    {
+      "id": "devil",
+      "name": "The Devil You Owe",
+      "line": "Cain hunts demons to free his mother.",
+      "kind": "Action RPG",
+      "hold": "sideways",
+      "status": "In development",
+      "warn": "Demons, violence and dark themes.",
+      "build": "https://github.com/duffpowell-commits/hunter",
+      "play": "https://duffpowell-commits.github.io/hunter/",
+      "itch": "https://3-eyedfox.itch.io/the-devil-you-owe",
+      "shots": [
+        ["devil_1", "The Pews. That orange thing is your fox."],
+        ["devil_2", "Brother Vesper brought a choir."],
+        ["devil_3", "It is going badly."]
+      ],
+      "shotsFrom": "v0.1.144, the public build on Dec 23, 2026",
+      "peek": { "then": "devil_then", "thenDate": "Nov 23, 2026", "now": "devil_2", "nowDate": "Dec 23, 2026", "note": "The same fight in the same church. It turned sideways, and everyone got a health bar you can read." },
+      "done": ["A full run, from the first church to the credits", "Widescreen, with a corner for each thumb", "Left-handed controls"],
+      "not": ["More endings. Right now everybody gets the same one", "The art. Lots of mannequins, and very brave boxes", "Proper testing on real phones"]
+    },
+    {
+      "id": "leth",
+      "slug": "lethemoor",
+      "name": "Lethemoor",
+      "line": "Light is life. Ring the bell before the oil runs out.",
+      "kind": "Survival horror",
+      "hold": "upright",
+      "status": "In development",
+      "warn": "Horror, corpses, and things in the dark.",
+      "build": "https://github.com/duffpowell-commits/lethemoor",
+      "play": "https://duffpowell-commits.github.io/lethemoor/",
+      "itch": "https://3-eyedfox.itch.io/lethemoor",
+      "done": ["One night: ring the bell before your lantern dies", "A bride who only holds still while she’s lit and you’re looking at her", "Easier first nights, then a deeper one"],
+      "not": ["More than one night", "A safe room to come back to", "Checking sound and speed on real phones"]
+    },
+    {
+      "id": "wrr",
+      "slug": "wash-rinse-regret",
+      "name": "Wash, Rinse, Regret",
+      "line": "Thirty days, one rent check, and a line cook trying to hold it together.",
+      "kind": "Dark comedy RPG",
+      "hold": "sideways",
+      "status": "In development",
+      "play": "https://3-eyedfox.itch.io/duff-quest",
+      "itch": "https://3-eyedfox.itch.io/duff-quest",
+      "artNote": "This picture is the new look. The version you can play today is the older one.",
+      "done": ["Fryer, sandwiches and prep, all on the clock", "Thirty days of rent, energy, money and people", "Side quests that come back to bite you later"],
+      "not": ["The new 3D kitchen and apartment", "The new look, on the version you can play"]
+    },
+    {
+      "id": "noot",
+      "slug": "no-one-owns-tomorrow",
+      "name": "No One Owns Tomorrow",
+      "line": "Six weeks. One district. The government is watching.",
+      "kind": "Strategy",
+      "hold": "sideways",
+      "status": "In development",
+      "build": "https://github.com/duffpowell-commits/chaosisthemotheroforder",
+      "play": "https://duffpowell-commits.github.io/chaosisthemotheroforder/",
+      "itch": "https://3-eyedfox.itch.io/no-one-owns-tomorrow",
+      "done": ["Six weeks in the Rail Yards, then twelve districts", "A coalition you win with trust, leverage or lies", "More than one ending"],
+      "not": ["The city is a list of cards, not a map", "All twelve fights share one street. Lovely street", "The story is a first draft"]
+    },
+    {
+      "id": "salt",
+      "slug": "salt-and-articles",
+      "name": "Salt & Articles",
+      "line": "Sign on, sail out, and mind what you signed.",
+      "kind": "Pirate RPG",
+      "status": "In development",
+      "play": "https://3-eyedfox.itch.io/pirate-rpg",
+      "itch": "https://3-eyedfox.itch.io/pirate-rpg",
+      "artNote": "This picture is the look we’re building toward. The version you can play today is an early prototype.",
+      "done": ["Twelve islands across three regions", "Eight crew to sign on", "Six endings"],
+      "not": ["The carved timber and bone look in the picture"]
+    }
+  ],
+  "crew": [
+    { "id": "duff", "name": "Duff", "job": "Owner, line cook, only human here", "says": "Makes the games on one phone, between shifts, in Omaha. Every yes and every no is his." },
+    { "id": "torque", "name": "Torque", "job": "Lead QA, an AI", "says": "Nothing goes out until Torque has looked twice, then once more with the magnifying glass." },
+    { "id": "vig", "name": "Vig", "job": "Creative direction, an AI", "says": "Plays every build and writes down exactly where it hurt." },
+    { "id": "claude", "name": "Claude", "job": "Builder, an AI", "says": "Hammer in the apron, both paws in the hair. Has fixed this bug before." },
+    { "id": "blitzo", "name": "Blitzo", "job": "Playtester, an AI", "says": "Owns the rubber stamp. Please stop giving Blitzo the rubber stamp." },
+    { "id": "draper", "name": "Draper", "job": "Marketing, an AI", "says": "Has a drink, a scarf, and an idea you will hate until it works." }
+  ],
+  "aiNote": ["Yes, the foxes are AI", "They help write the code and make the art. Duff decides what gets made, what stays and what goes out the door."]
+}
