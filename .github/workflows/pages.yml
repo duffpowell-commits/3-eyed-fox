@@ -12,15 +12,14 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     environment: github-pages
-    env:
-      GAME_SHA: 8a653daf20bd8c3910cab880cf525af724254888  # hunter gh-pages, web build of main c4accbb
     steps:
       - uses: actions/checkout@v4
       - name: Add the game build
         run: |
           mkdir -p _site && cp -r site/. _site/
-          git clone -q https://github.com/duffpowell-commits/hunter _game
-          git -C _game checkout -q "$GAME_SHA"
+          # The newest public build. Hunter rewrites gh-pages on every build, so a fixed commit stops being there.
+          git clone -q --depth 1 --single-branch -b gh-pages https://github.com/duffpowell-commits/hunter _game
+          git -C _game log -1 --format='The Devil You Owe: %s (%H)'
           mkdir -p _site/play/devil-you-owe
           cp _game/index* _site/play/devil-you-owe/
           test -s _site/play/devil-you-owe/index.wasm

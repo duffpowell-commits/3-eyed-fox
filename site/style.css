@@ -40,6 +40,10 @@ section{padding-block:3rem;border-bottom:1px solid var(--line)}
 .card .tag{color:var(--c,var(--ember))}
 .devil{--c:#d9662b}.rush{--c:#e8b23a}.quest{--c:#6fb37a}.noot{--c:#c9584f}.lethe{--c:#7fa3b8}
 .ai{--c:#8fb0c9}
+.face{float:right;width:88px;height:88px;margin:0 0 .5rem .75rem;border-radius:8px}
+.card .job{color:var(--cream);font:700 .9rem system-ui,sans-serif;margin:.2rem 0 .8rem}
+.card h4{margin:1rem 0 0;color:var(--gold);font-size:1rem}
+.card h4+p{margin-top:.2rem}
 .shots{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr));margin-top:1rem}
 form{display:flex;flex-wrap:wrap;gap:.6rem;max-width:32rem}
 input[type=email]{flex:1 1 14rem;min-height:52px;padding:0 1rem;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--cream);font-size:1rem}
