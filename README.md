@@ -6,8 +6,3 @@ Hosted free on Netlify. The email sign-up uses Netlify Forms (form name `news`);
 
 ## New studio site (in review)
 `site/` is the 3idfoxstudios.com site. `.github/workflows/pages.yml` publishes it with the game build, on demand only. The old Netlify page above is unchanged.
-
-### Keeping it current
-- **Check for site updates** (`update.yml`) runs every morning. When hunter has a newer public build it opens a pull request with that build, its photos, the photo dates and the download size. It never publishes.
-- **Publish studio site** (`pages.yml`) puts what's on main live. By hand only.
-- **Update a game on itch.io** (`itch.yml`) uploads the newest public build of The Devil You Owe, No One Owns Tomorrow or Lethemoor. By hand only, and it needs the `BUTLER_API_KEY` secret. itch has no way to update screenshots or page text from here, so those stay by hand.
