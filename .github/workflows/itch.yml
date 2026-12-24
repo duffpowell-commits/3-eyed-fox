@@ -1,0 +1,60 @@
+# Puts one reviewed build of a game on its itch.io page. Runs only when someone presses "Run workflow".
+# 1. Run it with the receipt box empty: it downloads the newest build, checks it and shows a receipt. Nothing is uploaded.
+# 2. Review that build. Then run it again with that receipt: it uploads only if the files are still exactly the same.
+# Needs the BUTLER_API_KEY secret in this repo. Rush isn't here: its own build already uploads to itch.
+name: Update a game on itch.io
+on:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: Game
+        type: choice
+        options: [the-devil-you-owe, no-one-owns-tomorrow, lethemoor]
+      receipt:
+        description: Receipt of the reviewed build. Empty = check only. Filled = this goes live on itch.io
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: itch-${{ inputs.game }}
+jobs:
+  itch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GAME: ${{ inputs.game }}
+      RECEIPT: ${{ inputs.receipt }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the newest build and write its receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          tools/fetch_build.sh "$GAME" build | tee shown.txt
+          { echo '```'; cat shown.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Stop unless this is the reviewed build
+        if: inputs.receipt != ''
+        run: |
+          [ "receipt: $RECEIPT" = "$(cat build/receipt.id)" ] || { echo "::error::The newest build is not the one with receipt $RECEIPT. Nothing was uploaded."; exit 1; }
+      # Kept for 90 days as the copy to go back to: upload these files by hand on the itch edit page.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.game }}
+          path: build
+          retention-days: 90
+      - name: Upload to itch.io
+        if: inputs.receipt != ''
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          [ -n "$BUTLER_API_KEY" ] || { echo "::error::Add the BUTLER_API_KEY secret to this repo first. Nothing was uploaded."; exit 1; }
+          curl -fsSL --retry 3 -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -qo butler.zip -d butler && chmod +x butler/butler
+          target="3-eyedfox/$GAME"
+          version=$(cat build/version)
+          ./butler/butler push build/web "$target:html5" --userversion "$version" || { echo "::error::The web upload failed. The Android file was not touched."; exit 1; }
+          ./butler/butler push build/android "$target:android" --userversion "$version" || { echo "::error::The web build $version went up but the Android upload failed. Run this again with the same receipt."; exit 1; }
+          ./butler/butler status "$target" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Play it on the itch page before deleting any older file there." >> "$GITHUB_STEP_SUMMARY"
