@@ -1,0 +1,42 @@
+# Puts a game's newest public build on its itch.io page. Runs only when someone presses "Run workflow".
+# With "Upload it" unticked it only downloads and checks the files.
+# Needs the BUTLER_API_KEY secret in this repo. Rush isn't here: its own build already uploads to itch.
+name: Update a game on itch.io
+on:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: Game
+        type: choice
+        options: [the-devil-you-owe, no-one-owns-tomorrow, lethemoor]
+      upload:
+        description: Upload it (this goes live on itch.io)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: itch-${{ inputs.game }}
+jobs:
+  itch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the newest build and check that the web and Android files match
+        run: |
+          tools/fetch_build.sh "${{ inputs.game }}" build | tee receipt.txt
+          { echo '```'; cat receipt.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload to itch.io
+        if: inputs.upload
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          [ -n "$BUTLER_API_KEY" ] || { echo "::error::Add the BUTLER_API_KEY secret to this repo first."; exit 1; }
+          curl -fsSL --retry 3 -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -qo butler.zip -d butler && chmod +x butler/butler
+          target="3-eyedfox/${{ inputs.game }}"
+          version=$(cat build/version)
+          ./butler/butler push build/web "$target:html5" --userversion "$version"
+          ./butler/butler push build/android "$target:android" --userversion "$version"
+          ./butler/butler status "$target"
