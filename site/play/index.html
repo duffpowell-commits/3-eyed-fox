@@ -9,13 +9,42 @@
 html,body{margin:0;height:100%;background:#0d0c0f;color:#f1e6cf;font:400 .9rem system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
 body{display:flex;flex-direction:column;height:100dvh}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:0 max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left))}
-.bar a{color:#b89a5a;padding:.6rem .25rem}
+.bar a{white-space:nowrap;color:#b89a5a;padding:.6rem .25rem}
 iframe{flex:1;width:100%;border:0;min-height:0}
+.help{position:fixed;inset:auto 0 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5rem 1.25rem;padding:1rem max(16px,env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:#17151a;border-top:1px solid #b89a5a;font-size:1rem}
+.help[hidden]{display:none}
+.help button{min-height:48px;padding:0 1.5rem;border:0;border-radius:999px;background:#b89a5a;color:#16120a;font:800 1rem system-ui,sans-serif;cursor:pointer}
+.help a{color:#f1e6cf;padding:.75rem 0}
 </style>
 </head>
 <body>
 <div class="bar"><a href="../">&larr; Exit</a><span>The Devil You Owe &middot; in development</span><a href="https://3-eyedfox.itch.io/the-devil-you-owe">Trouble? itch.io</a></div>
 <iframe src="devil-you-owe/index.html" title="The Devil You Owe" allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe>
+<div class="help" role="status" hidden><span>The game hasn’t loaded.</span><button type="button">Try again</button><a href="https://3-eyedfox.itch.io/the-devil-you-owe">Play it on itch.io</a></div>
+<script>
+// Offers a way out when loading stops: 30 seconds with no progress, or 2 minutes once the download is done and the game is unpacking.
+(function () {
+  var STUCK = 30000, UNPACK = 120000, frame = document.querySelector("iframe"), help = document.querySelector(".help"), timer;
+  function watch() {
+    var seen = 0, moved = Date.now();
+    clearInterval(timer); hide();
+    timer = setInterval(function () {
+      var d; try { d = frame.contentDocument; } catch (e) { return done(); }
+      var bar = d && d.getElementById("status-progress"), notice = d && d.getElementById("status-notice");
+      if (notice && notice.style.display === "block") { clearInterval(timer); help.hidden = false; return; }
+      if (d && d.readyState === "complete" && d.getElementById("canvas") && !d.getElementById("status")) return done();
+      var p = bar && bar.max > 1 ? bar.value / bar.max : 0;
+      if (p > seen) { seen = p; moved = Date.now(); hide(); }
+      else if (Date.now() - moved > (seen < 1 ? STUCK : UNPACK)) help.hidden = false; // keeps watching, a slow line can still recover
+    }, 250);
+  }
+  function done() { clearInterval(timer); hide(); }
+  // Hiding a button that has the keyboard focus would lose it, so the focus moves on to the game.
+  function hide() { var had = help.contains(document.activeElement); help.hidden = true; if (had) frame.focus(); }
+  help.querySelector("button").addEventListener("click", function () { frame.contentWindow.location.replace(frame.src); watch(); });
+  watch();
+})();
+</script>
 <script src="../config.js"></script>
 <script>if(STUDIO.analyticsSrc){var s=document.createElement("script");s.async=true;s.src=STUDIO.analyticsSrc;if(STUDIO.analyticsSite)s.dataset.goatcounter=STUDIO.analyticsSite;document.body.appendChild(s)}</script>
 </body>
