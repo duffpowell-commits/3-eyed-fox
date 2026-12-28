@@ -1,4 +1,4 @@
 # The reviewed build of The Devil You Owe that the site publishes: hunter gh-pages commit and the digest of its index* files.
-GAME_SHA=72095e11fb1588a73f5b114b3a3754676338632a
-GAME_DIGEST=d7f835cddd2341d79149849817977d9a927636574638db3925336187b8a76aac
-PHOTOS_BUILD=d63be59
+GAME_SHA=c78e8d6406ee84291c0cb97dc16c2375512c3e7f
+GAME_DIGEST=50f36ffac69b454e7088a1b0bc940b546be8c092eb2c788db51261f0d6630157
+PHOTOS_BUILD=e72219f
