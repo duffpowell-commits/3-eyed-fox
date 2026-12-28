@@ -18,9 +18,9 @@ LOCK, PAGE, IMG = ROOT / "game.lock", ROOT / "site/index.html", ROOT / "site/img
 REPO = "https://github.com/duffpowell-commits/hunter"
 PHOTOS_URL = REPO + "/releases/download/dev/hunter_photos.zip"
 # Photo on the site <- screenshot the autoplay bot takes in every build.
+# devil-pews.webp (the Vesper fight) is not here: Duff had that one picked by hand on Dec 25, 2026, because the bot's shot cuts the fox off.
 PHOTOS = {
     "devil-title.webp": "flow_title.png",
-    "devil-pews.webp": "flow_pews_combat.png",
     "devil-lair.webp": "flow_lair_overview.png",
 }
 
