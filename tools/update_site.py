@@ -81,7 +81,7 @@ def main():
         # What a browser downloads: GitHub Pages compresses these on the way out.
         mb = round(sum(len(gzip.compress(b, 6)) for n, b in files.items()
                        if n.endswith((".html", ".js", ".pck", ".wasm"))) / 1e6)
-        page = sub_once(page, r"About \d+&nbsp;MB downloads", f"About {mb}&nbsp;MB downloads", "download size")
+        page = sub_once(page, r"(?:About|Over) \d+&nbsp;MB downloads", f"About {mb}&nbsp;MB downloads", "download size")
         notes.append(f"- The Devil You Owe goes to build {number} (hunter `{source}`, {label}), about {mb} MB to download.")
 
     if source != lock_get(lock, "PHOTOS_BUILD"):
