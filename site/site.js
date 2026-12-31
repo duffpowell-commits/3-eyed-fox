@@ -16,6 +16,35 @@
     box.innerHTML = '<form method="post"><label for="email" hidden>Email</label><input id="email" type="email" name="email" required autocomplete="email" placeholder="you@example.com"><button class="btn">Keep me posted</button></form><p class="small">We use your address only for studio news. You confirm by email first, and every message has an unsubscribe link.</p>';
     box.querySelector("form").action = cfg.signupAction;
   }
+  var t = cfg.talk || {}, talk = document.getElementById("studio-talk");
+  if (talk && t.repo && t.repoId && t.category && t.categoryId) {
+    var show = talk.querySelector("button"), thread = document.getElementById("talk-thread"), loaded = false;
+    talk.hidden = false;
+    var fail = function (g) {
+      thread.textContent = "The comments didn't load. Please try again later.";
+      if (g) g.remove();
+      loaded = false;
+    };
+    show.addEventListener("click", function () {
+      thread.hidden = !thread.hidden;
+      show.setAttribute("aria-expanded", String(!thread.hidden));
+      show.textContent = thread.hidden ? "Show the comments" : "Hide the comments";
+      if (thread.hidden || loaded) return;
+      loaded = true;
+      thread.innerHTML = '<div class="giscus"></div>';
+      var g = document.createElement("script"), d = {
+        repo: t.repo, repoId: t.repoId, category: t.category, categoryId: t.categoryId,
+        mapping: "specific", term: "Studio talk", strict: "1", reactionsEnabled: "1",
+        emitMetadata: "0", inputPosition: "bottom", theme: "transparent_dark", lang: "en"
+      };
+      for (var k in d) g.dataset[k] = d[k];
+      g.src = "https://giscus.app/client.js"; g.async = true; g.crossOrigin = "anonymous";
+      g.onerror = function () { fail(g); };
+      document.body.appendChild(g);
+    });
+    // GitHub sign-in comes back here with ?giscus=...: open the box again so giscus can finish it.
+    if (new URLSearchParams(location.search).has("giscus")) { show.click(); talk.scrollIntoView(); }
+  }
   if (cfg.analyticsSrc) {
     var s = document.createElement("script"); s.async = true; s.src = cfg.analyticsSrc;
     if (cfg.analyticsSite) s.dataset.goatcounter = cfg.analyticsSite;
