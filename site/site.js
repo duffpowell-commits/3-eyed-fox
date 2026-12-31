@@ -45,7 +45,8 @@
     // GitHub sign-in comes back here with ?giscus=...: open the box again so giscus can finish it.
     if (new URLSearchParams(location.search).has("giscus")) { show.click(); talk.scrollIntoView(); }
   }
-  if (cfg.analyticsSrc) {
+  // Not on the return from GitHub sign-in: the counter sends the whole query, and that one holds a sign-in token.
+  if (cfg.analyticsSrc && !new URLSearchParams(location.search).has("giscus")) {
     var s = document.createElement("script"); s.async = true; s.src = cfg.analyticsSrc;
     if (cfg.analyticsSite) s.dataset.goatcounter = cfg.analyticsSite;
     document.body.appendChild(s);
