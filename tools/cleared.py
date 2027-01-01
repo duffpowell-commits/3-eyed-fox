@@ -9,7 +9,7 @@ A green main run is cleared when:
 4. the code that was merged is exactly the code that was reviewed. A branch that was behind main has to take main in first.
 Only verdicts posted from the studio's own GitHub account count, so nobody from outside can clear or block a build. All of the studio's AIs
 post from that one account, but GitHub records the app each comment came through (claude, chatgpt-codex-connector, meta-muse-ai), and
-nobody can write that by hand. So a builder that isn't ChatGPT can't clear its own build. GitHub doesn't record the app for reviews, so
+nobody can write that by hand. Another app can edit a comment though, so an edited one doesn't count. So a builder that isn't ChatGPT can't clear its own build. GitHub doesn't record the app for reviews, so
 the review in 2 alone proves less, and it never clears a build without 3.
 Both are read from the pull request itself. A missing or later HOLD, FAIL or PARTIAL stops it, and a new PASS clears it again.
 """
@@ -61,7 +61,10 @@ def fresh_eyes(reviews, head):
 def vig(notes, head):
     """Vig's last verdict that names this exact commit in full. The verdict is in the first line."""
     last = None
-    for body, when, url in sorted(notes, key=lambda n: n[1] or ""):
+    for body, when, changed, url in sorted(notes, key=lambda n: n[1] or ""):
+        if changed != when and re.match(r"\W*Vig\b", body or ""):
+            last = ("in a comment that was edited afterwards, so it needs a fresh one", url)
+            continue
         first = (body or "").strip().split("\n")[0]
         first = re.split(r"(?<=[a-z0-9*)])\. ", first)[0]
         if re.match(r"\W*Vig\b", first) and head in body and (found := re.findall(r"\b(PASS|FAIL|HOLD|PARTIAL)\b", first)):
@@ -79,7 +82,7 @@ def cleared(repo, source):
     number, head = pulls[0]["number"], pulls[0]["head"]["sha"]
     ours = lambda rows: [r for r in rows if r["user"] and r["user"]["login"] == STUDIO]
     reviews = ours(every(f"{api}/pulls/{number}/reviews"))
-    notes = [(c["body"], c["created_at"], c["html_url"]) for c in ours(every(f"{api}/issues/{number}/comments"))
+    notes = [(c["body"], c["created_at"], c["updated_at"], c["html_url"]) for c in ours(every(f"{api}/issues/{number}/comments"))
              if (c.get("performed_via_github_app") or {}).get("slug") == VIG_APP]
     lines = [f"pull request: #{number} at {head}"]
     for who, last in (("review", fresh_eyes(reviews, head)), ("Vig", vig(notes, head))):

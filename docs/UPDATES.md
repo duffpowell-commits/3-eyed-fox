@@ -19,6 +19,7 @@ The key for that is `SITE_HOOK_TOKEN` in the game repo's Actions secrets: a fine
 - Review: a pull request review on the final commit with `FRESH-EYES REVIEW: PASS`.
 - Vig: a pull request comment (not a review) posted through ChatGPT's own GitHub app, whose first line starts with "Vig" and has PASS, and that gives the full 40-character commit.
 - Take the newest main into the branch before the final review. A merge onto a newer main isn't what was reviewed, so it doesn't go up.
+- To change a verdict, post a new comment. An edited one doesn't count, because GitHub doesn't say who edited it.
 - HOLD, FAIL or PARTIAL in the same place counts against it. The last one wins.
 
 ## What it doesn't do

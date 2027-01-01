@@ -18,7 +18,7 @@ def review(body, at, commit=HEAD, state="COMMENTED"):
 
 
 def comment(body, at, app="chatgpt-codex-connector"):
-    return {"body": body, "created_at": f"2027-01-01T{at}Z", "html_url": "c" + at, "user": {"login": "duffpowell-commits"},
+    return {"body": body, "created_at": f"2027-01-01T{at}Z", "updated_at": f"2027-01-01T{at}Z", "html_url": "c" + at, "user": {"login": "duffpowell-commits"},
             "performed_via_github_app": {"slug": app} if app else None}
 
 
@@ -73,6 +73,8 @@ NO_VIG = "#7 has no Vig verdict on its final commit aaaaaaa"
 check("the builder writes Vig's pass itself", why(comments=[comment(VIG["body"], "11:00:00", "claude")]), NO_VIG)
 check("Vig's pass typed by hand", why(comments=[comment(VIG["body"], "11:00:00", None)]), NO_VIG)
 check("Vig's pass in a review, where GitHub doesn't say who wrote it", why(comments=(), reviews=[CODEX, review(VIG["body"], "11:00:00")]), NO_VIG)
+check("Vig's comment changed afterwards", why(comments=[{**VIG, "updated_at": "2027-01-01T12:00:00Z"}]), "the last Vig verdict on #7 at aaaaaaa is in a comment that was edited afterwards, so it needs a fresh one")
+check("  and a fresh one clears it", why(comments=[{**VIG, "updated_at": "2027-01-01T12:00:00Z"}, comment(VIG["body"], "13:00:00")]), "")
 check("the builder can't lift Vig's hold", why(comments=[comment(f"Vig HOLD {HEAD}", "11:00:00"), comment(VIG["body"], "12:00:00", "claude")]), "the last Vig verdict on #7 at aaaaaaa is HOLD")
 STRANGER = {"user": {"login": "somebody"}}
 check("a stranger's review", why(reviews=[{**CODEX, **STRANGER}]), "#7 has no review verdict on its final commit aaaaaaa")
