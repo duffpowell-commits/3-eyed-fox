@@ -7,10 +7,12 @@ It can't tell whether the game is fun or whether a later level works: only that 
 """
 import functools, http.server, io, os, sys, threading, time
 from PIL import Image
-from playwright.sync_api import Error, sync_playwright
+from playwright.sync_api import Error, TimeoutError, sync_playwright
 
 LOAD_SECONDS = int(os.environ.get("LOAD_SECONDS", 180))
 WATCH_SECONDS = int(os.environ.get("WATCH_SECONDS", 20))
+PICTURE_SECONDS = int(os.environ.get("PICTURE_SECONDS", 180))  # GitHub's machines have no graphics card, so one frame of a 3D game can take seconds
+SIZE = {"width": 640, "height": 360}
 COLORS = 24  # a blank or one-color screen has a handful; an intro card has hundreds
 
 
@@ -30,7 +32,7 @@ def check(folder, shot=None):
         with sync_playwright() as p:
             where = {"executable_path": os.environ["CHROME"]} if os.environ.get("CHROME") else {"channel": "chrome"}
             browser = p.chromium.launch(**where, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
-            page = browser.new_page(viewport={"width": 1280, "height": 720})
+            page = browser.new_page(viewport=SIZE)
             page.on("pageerror", lambda e: crashes.append(str(e)))
             page.on("crash", lambda _: crashes.append("the browser tab crashed"))
             page.on("response", lambda r: missing.append(r.url.rsplit("/", 1)[-1]) if r.status >= 400 and "favicon" not in r.url else None)
@@ -47,10 +49,16 @@ def check(folder, shot=None):
                 if time.time() > end:
                     return f"still loading after {LOAD_SECONDS} seconds"
                 page.wait_for_timeout(500)
-            best, end = 0, time.time() + WATCH_SECONDS
-            while not crashes and not missing and time.time() < end:
+            best, began = 0, time.time()
+            while not crashes and not missing:
+                spent = time.time() - began
+                if spent > (WATCH_SECONDS if best >= COLORS else PICTURE_SECONDS):
+                    break
                 page.wait_for_timeout(2000)
-                png = page.screenshot(timeout=60000)
+                try:
+                    png = page.screenshot(timeout=30000)
+                except TimeoutError:
+                    continue
                 colors = len(Image.open(io.BytesIO(png)).convert("RGB").resize((320, 180)).getcolors(320 * 180))
                 if colors > best:
                     best = colors
@@ -60,7 +68,7 @@ def check(folder, shot=None):
                 return "missing file: " + missing[0]
             if crashes:
                 return "the page crashed: " + crashes[0].splitlines()[0][:200]
-            return "" if best >= COLORS else f"the screen stayed blank ({best} colors)"
+            return "" if best >= COLORS else f"nothing but a blank screen for {PICTURE_SECONDS} seconds ({best} colors)"
     except Error as e:
         return "the browser check broke: " + str(e).splitlines()[0][:200]
     finally:

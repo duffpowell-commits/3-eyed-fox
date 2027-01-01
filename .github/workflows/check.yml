@@ -34,7 +34,7 @@ jobs:
       - name: A build that can't start is caught
         run: |
           cp -r builds/the-devil-you-owe/web broken && truncate -s 20000000 broken/index.pck
-          if LOAD_SECONDS=60 tools/boot_check.py broken; then echo "::error::A cut-off build passed"; exit 1; fi
+          if LOAD_SECONDS=60 PICTURE_SECONDS=40 tools/boot_check.py broken; then echo "::error::A cut-off build passed"; exit 1; fi
       - name: The site builds with it
         run: |
           tools/build_site.py the-devil-you-owe=builds/the-devil-you-owe
