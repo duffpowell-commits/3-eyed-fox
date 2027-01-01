@@ -17,8 +17,9 @@ def review(body, at, commit=HEAD, state="COMMENTED"):
     return {"body": body, "submitted_at": f"2027-01-01T{at}Z", "commit_id": commit, "state": state, "html_url": "r" + at, "user": {"login": "duffpowell-commits"}}
 
 
-def comment(body, at):
-    return {"body": body, "created_at": f"2027-01-01T{at}Z", "html_url": "c" + at, "user": {"login": "duffpowell-commits"}}
+def comment(body, at, app="chatgpt-codex-connector"):
+    return {"body": body, "created_at": f"2027-01-01T{at}Z", "html_url": "c" + at, "user": {"login": "duffpowell-commits"},
+            "performed_via_github_app": {"slug": app} if app else None}
 
 
 CODEX = review("FRESH-EYES REVIEW: PASS aaaaaaa\n\nAll good.", "10:00:00")
@@ -68,7 +69,11 @@ check("Vig played an older commit", why(comments=[comment(VIG["body"].replace(HE
 check("Vig names the commit only in short", why(comments=[comment("Vig PASS aaaaaaa", "11:00:00")]), "#7 has no Vig verdict on its final commit aaaaaaa")
 check("somebody else writes about Vig", why(comments=[comment(f"Waiting for Vig's PASS at {HEAD}", "11:00:00")]), "#7 has no Vig verdict on its final commit aaaaaaa")
 check("Vig's hold after a pass", why(comments=[VIG, comment(f"**Vig scoped HOLD — exact {HEAD}.** Real progress, a PASS is near.", "12:00:00")]), "the last Vig verdict on #7 at aaaaaaa is HOLD")
-check("Vig's verdict in a review", why(comments=(), reviews=[CODEX, review(VIG["body"], "11:00:00")]), "")
+NO_VIG = "#7 has no Vig verdict on its final commit aaaaaaa"
+check("the builder writes Vig's pass itself", why(comments=[comment(VIG["body"], "11:00:00", "claude")]), NO_VIG)
+check("Vig's pass typed by hand", why(comments=[comment(VIG["body"], "11:00:00", None)]), NO_VIG)
+check("Vig's pass in a review, where GitHub doesn't say who wrote it", why(comments=(), reviews=[CODEX, review(VIG["body"], "11:00:00")]), NO_VIG)
+check("the builder can't lift Vig's hold", why(comments=[comment(f"Vig HOLD {HEAD}", "11:00:00"), comment(VIG["body"], "12:00:00", "claude")]), "the last Vig verdict on #7 at aaaaaaa is HOLD")
 STRANGER = {"user": {"login": "somebody"}}
 check("a stranger's review", why(reviews=[{**CODEX, **STRANGER}]), "#7 has no review verdict on its final commit aaaaaaa")
 check("a stranger's play verdict", why(comments=[{**VIG, **STRANGER}]), "#7 has no Vig verdict on its final commit aaaaaaa")

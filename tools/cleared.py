@@ -5,16 +5,19 @@ Usage: tools/cleared.py <page in games.txt> <run id>      Needs gh (GH_TOKEN). P
 A green main run is cleared when:
 1. its commit is the merge of a pull request, so nothing pushed straight to main gets through,
 2. the last FRESH-EYES verdict in a review on that pull request's exact final commit is PASS,
-3. Vig's last verdict that names that same full commit is PASS,
+3. Vig's last verdict that names that same full commit is PASS, in a comment that GitHub itself records as posted through ChatGPT's app,
 4. the code that was merged is exactly the code that was reviewed. A branch that was behind main has to take main in first.
-Only verdicts posted from the studio's own GitHub account count, so nobody from outside can clear or block a build. All of the studio's
-reviewers post from that one account, so this can't tell them apart: it trusts the same words every merge already goes by.
+Only verdicts posted from the studio's own GitHub account count, so nobody from outside can clear or block a build. All of the studio's AIs
+post from that one account, but GitHub records the app each comment came through (claude, chatgpt-codex-connector, meta-muse-ai), and
+nobody can write that by hand. So a builder that isn't ChatGPT can't clear its own build. GitHub doesn't record the app for reviews, so
+the review in 2 alone proves less, and it never clears a build without 3.
 Both are read from the pull request itself. A missing or later HOLD, FAIL or PARTIAL stops it, and a new PASS clears it again.
 """
 import json, re, subprocess, sys
 from pathlib import Path
 
 STUDIO = "duffpowell-commits"
+VIG_APP = "chatgpt-codex-connector"
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -76,8 +79,8 @@ def cleared(repo, source):
     number, head = pulls[0]["number"], pulls[0]["head"]["sha"]
     ours = lambda rows: [r for r in rows if r["user"] and r["user"]["login"] == STUDIO]
     reviews = ours(every(f"{api}/pulls/{number}/reviews"))
-    notes = [(c["body"], c["created_at"], c["html_url"]) for c in ours(every(f"{api}/issues/{number}/comments"))]
-    notes += [(r["body"], r["submitted_at"], r["html_url"]) for r in reviews]
+    notes = [(c["body"], c["created_at"], c["html_url"]) for c in ours(every(f"{api}/issues/{number}/comments"))
+             if (c.get("performed_via_github_app") or {}).get("slug") == VIG_APP]
     lines = [f"pull request: #{number} at {head}"]
     for who, last in (("review", fresh_eyes(reviews, head)), ("Vig", vig(notes, head))):
         if last is None:
