@@ -13,6 +13,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - run: python3 tools/test_owners.py
       - run: tools/test_site.py
       - run: tools/test_cleared.py
       - run: tools/test_go_back.sh
@@ -27,11 +28,12 @@ jobs:
       - run: ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1 >> "$GITHUB_PATH"
       - name: Every game's newest build, files proven
         run: |
+          set -o pipefail
           tools/find_new.py all | tee found.json
           # Nothing goes up from here, so builds that are held or up already are tried too.
-          awk -F' *[|] *' '!/^#/ && NF { print $1, $2 }' games.txt | while read -r game repo; do
+          python3 tools/game_config.py --list | while read -r game github; do
             run=$(jq -r --arg g "$game" '.new[] | select(.page == $g).run' found.json)
-            [ -n "$run" ] || run=$(gh api "repos/duffpowell-commits/$repo/actions/workflows/build.yml/runs?branch=main&event=push&status=success&per_page=10" --jq '.workflow_runs | max_by(.run_number).id')
+            [ -n "$run" ] || run=$(gh api "repos/$github/actions/workflows/build.yml/runs?branch=main&event=push&status=success&per_page=10" --jq '.workflow_runs | max_by(.run_number).id')
             echo "== $game"; tools/fetch_build.sh "$game" "$run" "builds/$game"
           done
       - name: Every one starts in a browser

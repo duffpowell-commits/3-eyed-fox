@@ -17,6 +17,8 @@ is() { # name, text that must be in the output, expected exit, command...
 fixture="real build"
 if [ "${1:-}" = --offline ]; then
   fixture="offline fixture"
+  FIXTURE_REPO=$("$here/game.sh" the-devil-you-owe github)
+  export FIXTURE_REPO
   mkdir "$T/fake"
   (
     cd "$T/fake"
@@ -36,7 +38,7 @@ case "$2" in
     "$(sha256sum web.zip | cut -d' ' -f1)" "$(sha256sum apk.zip | cut -d' ' -f1)" ;;
   */1/zip) cat web.zip ;;
   */2/zip) cat apk.zip ;;
-  */runs/53167064378) echo '{"path":".github/workflows/build.yml","status":"completed","event":"push","head_branch":"main","head_repository":{"full_name":"x/hunter"},"repository":{"full_name":"x/hunter"},"conclusion":"success","run_number":224,"head_sha":"3077abf889dabe0270489c921c86af43fbfda0b6","html_url":"fixture"}' ;;
+  */runs/53167064378) echo '{"path":".github/workflows/build.yml","status":"completed","event":"push","head_branch":"main","head_repository":{"full_name":"'"$FIXTURE_REPO"'"},"repository":{"full_name":"'"$FIXTURE_REPO"'"},"conclusion":"success","run_number":224,"head_sha":"3077abf889dabe0270489c921c86af43fbfda0b6","html_url":"fixture"}' ;;
   *) exit 2 ;;
 esac
 F
@@ -109,6 +111,7 @@ is "a build that is still going" "didn't finish green" 1 fetch "$on" EDIT='if .s
 is "a pull request's build" "isn't a push to main" 1 fetch "$on" EDIT='if .event then .event = "pull_request" else . end'
 is "another branch's build" "isn't a push to main" 1 fetch "$on" EDIT='if .head_branch then .head_branch = "x" else . end'
 is "a fork's build" "isn't a push to main" 1 fetch "$on" EDIT='if .head_repository then .head_repository.full_name = "x/y" else . end'
+is "wrong owner even when both repositories agree" "does not belong to the configured repository" 1 fetch "$on" EDIT='if .head_repository then (.head_repository.full_name, .repository.full_name) = "other/hunter" else . end'
 is "another workflow" "isn't its build" 1 fetch "$on" EDIT='if .path then .path = ".github/workflows/other.yml" else . end'
 is "a commit that left main" "isn't on hunter's main" 1 fetch ON=/compare/ EDIT='.status = "diverged"'
 is "no web files" "doesn't have one web artifact" 1 fetch ON=/artifacts EDIT='.artifacts |= map(select(.name != "web"))'

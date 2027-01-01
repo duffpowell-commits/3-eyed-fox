@@ -7,10 +7,11 @@
 set -eu
 stop() { echo "STOP: $*"; exit 1; }
 here=$(dirname "$0")
-repo=$("$here/game.sh" "$1" repo) package=$("$here/game.sh" "$1" app) web=$("$here/game.sh" "$1" web) phone=$("$here/game.sh" "$1" phone)
+github=$("$here/game.sh" "$1" github)
+repo=${github#*/} package=$("$here/game.sh" "$1" app) web=$("$here/game.sh" "$1" web) phone=$("$here/game.sh" "$1" phone)
 key=f46723eedc1833de9f170584e254547ce15e37c171559317454d3b55d9497a27 # the signing key every game shares, except Lethemoor
 [ "$repo" != lethemoor ] || key=de71980e26b27b9a29c4857f92ebc4469d20bd544394d4b5fa7732fe9cdbe1ff
-api=repos/duffpowell-commits/$repo
+api=repos/$github
 out=$3
 case "$2" in '' | *[!0-9]*) stop "the run id has to be a number" ;; esac
 [ ! -e "$out" ] || stop "$out already exists"
@@ -20,6 +21,8 @@ run=$(gh api "$api/actions/runs/$2")
 is() { printf '%s\n' "$run" | jq -er "$1" > /dev/null || stop "run $2 of $repo $3"; }
 is '.path | startswith(".github/workflows/build.yml")' "$2" "isn't its build"
 is '.event == "push" and .head_branch == "main" and .head_repository.full_name == .repository.full_name' "$2" "isn't a push to main"
+printf '%s\n' "$run" | jq -e --arg repo "$github" '.repository.full_name == $repo' > /dev/null ||
+  stop "run $2 does not belong to the configured repository $github"
 is '.status == "completed" and .conclusion == "success"' "$2" "didn't finish green"
 code=$(printf '%s\n' "$run" | jq -er .run_number) source=$(printf '%s\n' "$run" | jq -er .head_sha)
 case $(gh api "$api/compare/main...$source" --jq .status) in identical | behind) ;; *) stop "$source isn't on $repo's main" ;; esac
