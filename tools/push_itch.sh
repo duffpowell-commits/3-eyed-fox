@@ -11,7 +11,8 @@ set -eu
 stop() { echo "STOP: $*"; exit 1; }
 dir=$2 target=3-eyedfox/$1 want=$(cat "$2/version")
 list="html5:web android:android"
-if [ "$("$(dirname "$0")/game.sh" "$1" android)" = clean ] && ! grep -q '^apk: .*, release$' "$dir/receipt.txt"; then
+rule=$("$(dirname "$0")/game.sh" "$1" android) # stops here when the game isn't listed
+if [ "$rule" = clean ] && ! grep -q '^apk: .*, release$' "$dir/receipt.txt"; then
   list="html5:web"
   echo "android: left alone. Build $want's phone app is a debug (test) build, and this page only takes clean ones."
 fi
