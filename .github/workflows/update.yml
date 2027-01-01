@@ -19,6 +19,7 @@ jobs:
           ref: main
       - name: Bring the site up to the newest build
         run: |
+          set -o pipefail # or a failure of the updater would be hidden by tee
           pip install -q pillow
           python3 tools/update_site.py | tee notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"

@@ -42,7 +42,7 @@ state 0.1.70 0.1.70; : > "$T/fail_android"; is "android fails after web" "Alread
 rm "$T/fail_android";                       is "  repeat finishes it" "android: itch now shows 0.1.75" 0 push web+android; is "  without web again" "html5: already 0.1.75" 0 push web
 
 # --- fetch_build.sh. Each case changes one answer on its way in. EDIT is a jq edit for calls whose address contains ON.
-for c in gh aapt apksigner; do eval "export REAL_$c=$(command -v $c)"; done
+for c in gh aapt apksigner unzip; do eval "export REAL_$c=$(command -v $c)"; done
 cat > "$T/bin/gh" <<'F'
 #!/bin/sh
 case "$*" in
@@ -58,6 +58,13 @@ cat > "$T/bin/apksigner" <<'F'
 #!/bin/sh
 "$REAL_apksigner" "$@" | sed "${SIGN:-}"
 F
+cat > "$T/bin/unzip" <<'F'
+#!/bin/sh
+"$REAL_unzip" "$@"
+for d; do :; done # the folder, when it unpacks the web files
+[ -z "${LOSE:-}" ] || [ ! -d "$d" ] || rm "$d/$LOSE"
+[ -z "${CUT:-}" ] || [ ! -d "$d" ] || echo x > "$d/$CUT"
+F
 rm "$T/bin/curl" "$T/bin/butler"; chmod +x "$T"/bin/*
 k=0; fetch() { k=$((k + 1)); rm -rf "$T/out"; env PATH="$T/bin:$PATH" "$@" "$here/fetch_build.sh" pirate-rpg "$T/out"; }
 asset() { echo "(.assets[] | select(.name == \"$1\") | .$2) = \"$3\""; }
@@ -70,5 +77,8 @@ is "another build number" "no green main build" 1 fetch ON=/runs? EDIT='.workflo
 is "another app" "the APK is not com.duffpowell.piraterpg" 1 fetch AAPT='s/com.duffpowell.piraterpg/com.other.app/'
 is "another APK version" "the APK is not com.duffpowell.piraterpg" 1 fetch AAPT="s/versionCode='[0-9]*'/versionCode='1'/"
 is "another signing key" "signed with another key" 1 fetch SIGN='s/digest: .*/digest: 00/'
+for f in index.pck index.wasm index.js; do is "web build without $f" "web build's $f is missing" 1 fetch LOSE=$f; done
+is "web build without its page" "index.html is missing" 1 fetch LOSE=index.html
+is "web build cut short" "index.pck is missing or not" 1 fetch CUT=index.pck
 [ "$fails" = 0 ] || { echo "$fails ITCH TESTS FAILED"; exit 1; }
 echo "ITCH TESTS PASS"

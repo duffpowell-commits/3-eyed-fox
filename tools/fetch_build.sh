@@ -67,7 +67,14 @@ else
   webfrom="gh-pages commit $(git -C "$out/web" rev-parse HEAD)"
   rm -rf "$out/web/.git" "$out/web/.nojekyll"
 fi
-test -s "$out/web/index.html"
+# The page lists the game files it loads, with their sizes. All of them have to be there, whole.
+sizes=$(grep -oE '"fileSizes":\{[^}]*\}' "$out/web/index.html" 2>/dev/null) || stop "the web build's index.html is missing or isn't a Godot page"
+echo "${sizes#*:}" | jq -e 'any(keys[]; endswith(".pck")) and any(keys[]; endswith(".wasm"))' > /dev/null || stop "the web page doesn't list a .pck and a .wasm"
+echo "${sizes#*:}" | jq -r 'to_entries[] | "\(.value) \(.key)"' > "$out/sizes"
+while read -r size name; do
+  [ "$(stat -c %s "$out/web/$name" 2>/dev/null)" = "$size" ] || stop "the web build's $name is missing or not $size bytes"
+  [ -s "$out/web/${name%.*}.js" ] || stop "the web build's ${name%.*}.js is missing"
+done < "$out/sizes"
 
 echo "0.1.$code" > "$out/version"
 {
