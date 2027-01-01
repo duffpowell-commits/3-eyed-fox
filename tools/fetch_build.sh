@@ -2,6 +2,7 @@
 # Downloads one finished build of a game and prints a receipt that names exactly those files. Uploads nothing.
 # The files come straight from the game's own build run, not from a release or a branch: GitHub never changes a run's files
 # and keeps their digest. So they can't be a mix of two builds, or something that was uploaded by hand.
+# It proves the files, not the approvals: tools/cleared.py does that first.
 # Usage: tools/fetch_build.sh <page in games.txt> <run id> <new output folder>      Needs gh (GH_TOKEN), jq, aapt, apksigner.
 set -eu
 stop() { echo "STOP: $*"; exit 1; }
@@ -22,9 +23,6 @@ is '.event == "push" and .head_branch == "main" and .head_repository.full_name =
 is '.status == "completed" and .conclusion == "success"' "$2" "didn't finish green"
 code=$(printf '%s\n' "$run" | jq -er .run_number) source=$(printf '%s\n' "$run" | jq -er .head_sha)
 case $(gh api "$api/compare/main...$source" --jq .status) in identical | behind) ;; *) stop "$source isn't on $repo's main" ;; esac
-
-# The studio's own review and play have to have passed for it. find_new.py looked already; this looks again.
-cleared=$("$here/cleared.py" "$1" "$2") || stop "build $code isn't cleared"
 
 mkdir -p "$out/android" "$out/web"
 get() { # artifact name, folder: download it, check it against GitHub's digest, unpack it
@@ -73,7 +71,6 @@ echo "0.1.$code" > "$out/version"
   echo "build: $code"
   echo "source: $repo $source"
   echo "made by: $(printf '%s\n' "$run" | jq -r .html_url)"
-  printf '%s\n' "$cleared"
   echo "web digest: $(cd "$out/web" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)"
   echo "apk: $package, $flavor"
   echo "apk digest: $(sha256sum "$apk" | cut -d' ' -f1)"

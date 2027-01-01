@@ -55,8 +55,6 @@ is "another branch's build" "isn't a push to main" 1 fetch "$on" EDIT='if .head_
 is "a fork's build" "isn't a push to main" 1 fetch "$on" EDIT='if .head_repository then .head_repository.full_name = "x/y" else . end'
 is "another workflow" "isn't its build" 1 fetch "$on" EDIT='if .path then .path = ".github/workflows/other.yml" else . end'
 is "a commit that left main" "isn't on hunter's main" 1 fetch ON=/compare/ EDIT='.status = "diverged"'
-is "a build review didn't clear" "has no review verdict" 1 fetch ON=/reviews EDIT='[]'
-is "a build pushed straight to main" "isn't the merge of a pull request" 1 fetch ON=/pulls EDIT='if type == "array" and (.[0].merged_at // null) then [] else . end'
 is "no web files" "doesn't have one web artifact" 1 fetch ON=/artifacts EDIT='.artifacts |= map(select(.name != "web"))'
 is "files that expired" "doesn't have one web artifact" 1 fetch ON=/artifacts EDIT='.artifacts[].expired = true'
 is "a changed download" "doesn't match the digest" 1 fetch SPOIL=1

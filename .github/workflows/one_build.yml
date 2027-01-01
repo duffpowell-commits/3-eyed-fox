@@ -30,7 +30,9 @@ jobs:
           RUN: ${{ inputs.run }}
         run: |
           set -o pipefail
-          tools/fetch_build.sh "$GAME" "$RUN" build | tee shown.txt
+          tools/cleared.py "$GAME" "$RUN" | tee shown.txt # stops here when review and play haven't cleared it
+          tools/fetch_build.sh "$GAME" "$RUN" build | tee -a shown.txt
+          cp shown.txt build/shown.txt
           { echo '```'; cat shown.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Start the game in a browser
         run: |

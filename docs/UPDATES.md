@@ -4,7 +4,7 @@
 
 It starts the moment a game's repo signals that its main build finished green. There is no timer.
 
-1. It looks at every listed game for the newest green main build that is **cleared** and not up yet. Cleared means the studio's own steps passed before the merge, read from the pull request itself: the last `FRESH-EYES` verdict in a review on the exact final commit is PASS, and so is Vig's last verdict that names that commit in full. Both have to be posted from the studio's own account, GitHub has to show that Vig's came through ChatGPT's app, and the merged code has to be exactly the reviewed code. Nobody is asked again. A push straight to main, or a merge without those, never goes up.
+1. It looks at every listed game's newest green main build. If that one isn't up yet, it has to be **cleared**. Cleared means the studio's own steps passed before the merge, read from the pull request itself: see "Verdicts" below. Nobody is asked again. A push straight to main, or a merge without those, never goes up.
 2. It takes that exact run's own files. GitHub never changes those and keeps their digest. It checks the source commit, the phone app's package, version and signing key, and that the web build is whole. Then it starts the game in a browser.
 3. If all of that passes, the build goes to 3idfoxstudios.com (when the site has a playable copy) and to the game's existing itch.io page. Both are downloaded again and compared file by file.
 4. If anything fails, the last good build stays up, and an issue called **Update stopped: (game)** says why. The next good run closes it.
@@ -16,11 +16,12 @@ A game's repo puts a check mark named `build ready` on this repo's newest main c
 The key for that is `SITE_HOOK_TOKEN` in the game repo's Actions secrets: a fine-grained token for this repo only, with **Commit statuses: Read and write**. All it can do is put check marks on commits here. It can't change code, start or stop other runs, or read the itch key.
 
 ## Verdicts have to be written so this can read them
-- Review: a pull request review on the final commit with `FRESH-EYES REVIEW: PASS`.
-- Vig: a pull request comment (not a review) posted through ChatGPT's own GitHub app, whose first line starts with "Vig" and has PASS, and that gives the full 40-character commit.
-- Take the newest main into the branch before the final review. A merge onto a newer main isn't what was reviewed, so it doesn't go up.
-- To change a verdict, post a new comment. An edited one doesn't count, because GitHub doesn't say who edited it.
+- **Review:** a pull request review on the final commit with `FRESH-EYES REVIEW: PASS`.
+- **Vig:** a pull request comment whose first line starts with `Vig RELEASE PASS`, and that gives the full 40-character commit and the number of that review. Example: `Vig RELEASE PASS 649c9aefd3760a65f032c30098257a87accf58f1, review 6581990198`. A scoped PASS for a picture or a clip changes nothing.
+- It has to come through ChatGPT's own GitHub app, which GitHub records. An edited comment doesn't count: post a new one.
 - HOLD, FAIL or PARTIAL in the same place counts against it. The last one wins.
+- Take the newest main into the branch before the final review. A merge onto a newer main isn't what was reviewed, so it doesn't go up.
+- A pull request opened through ChatGPT's app is held, because Vig and Codex can't be told apart from its builder there.
 
 ## What it doesn't do
 - It is not a review or a play test. It only shows that the export starts.

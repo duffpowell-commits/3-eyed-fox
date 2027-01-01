@@ -13,8 +13,8 @@ def check(name, got, want):
     fails += got != want
 
 
-def review(body, at, commit=HEAD, state="COMMENTED"):
-    return {"body": body, "submitted_at": f"2027-01-01T{at}Z", "commit_id": commit, "state": state, "html_url": "r" + at, "user": {"login": "duffpowell-commits"}}
+def review(body, at, commit=HEAD, state="COMMENTED", number=555):
+    return {"id": number, "body": body, "submitted_at": f"2027-01-01T{at}Z", "commit_id": commit, "state": state, "html_url": "r" + at, "user": {"login": "duffpowell-commits"}}
 
 
 def comment(body, at, app="chatgpt-codex-connector"):
@@ -23,11 +23,11 @@ def comment(body, at, app="chatgpt-codex-connector"):
 
 
 CODEX = review("FRESH-EYES REVIEW: PASS aaaaaaa\n\nAll good.", "10:00:00")
-VIG = comment(f"**Vig actual scoped PASS — B77 exact {HEAD}.** Movement and Continue work.", "11:00:00")
+VIG = comment(f"**Vig RELEASE PASS — B77 exact {HEAD}, review 555.** Movement and Continue work.", "11:00:00")
 PULL = {"number": 7, "merged_at": "x", "merge_commit_sha": MERGE, "base": {"ref": "main"}, "head": {"sha": HEAD}}
 
 
-def github(pulls=(PULL,), reviews=(CODEX,), comments=(VIG,), trees=("t", "t"), runs=(), up=()):
+def github(pulls=(PULL,), opened="claude", reviews=(CODEX,), comments=(VIG,), trees=("t", "t"), runs=(), up=()):
     def gh(path):
         if "/actions/artifacts?name=done-" in path:
             n = path.rsplit("-", 1)[1]
@@ -38,6 +38,8 @@ def github(pulls=(PULL,), reviews=(CODEX,), comments=(VIG,), trees=("t", "t"), r
             return [p for p in pulls if p["merge_commit_sha"] in path or p.get("any")]
         if "/reviews" in path:
             return list(reviews)
+        if path.endswith("/issues/7"):
+            return {"performed_via_github_app": {"slug": opened} if opened else None}
         if "/issues/" in path:
             return list(comments)
         if "/git/commits/" in path:
@@ -64,21 +66,27 @@ check("a hold after the pass", why(reviews=[CODEX, review("FRESH-EYES REVIEW: HO
 check("a pass after the hold", why(reviews=[review("FRESH-EYES REVIEW: FAIL", "09:00:00"), CODEX]), "")
 check("the other way Codex writes it", why(reviews=[review("FRESH-EYES PASS — FINAL — aaaaaaa / build 77", "10:00:00")]), "")
 check("source pass, final gate on hold", why(reviews=[review("SCOPED REVIEW: PASS\nFINAL FRESH-EYES GATE: HOLD", "10:00:00")]), "the last review verdict on #7 at aaaaaaa is HOLD")
-check("no play by Vig", why(comments=()), "#7 has no Vig verdict on its final commit aaaaaaa")
-check("Vig played an older commit", why(comments=[comment(VIG["body"].replace(HEAD, OLD), "11:00:00")]), "#7 has no Vig verdict on its final commit aaaaaaa")
-check("Vig names the commit only in short", why(comments=[comment("Vig PASS aaaaaaa", "11:00:00")]), "#7 has no Vig verdict on its final commit aaaaaaa")
-check("somebody else writes about Vig", why(comments=[comment(f"Waiting for Vig's PASS at {HEAD}", "11:00:00")]), "#7 has no Vig verdict on its final commit aaaaaaa")
-check("Vig's hold after a pass", why(comments=[VIG, comment(f"**Vig scoped HOLD — exact {HEAD}.** Real progress, a PASS is near.", "12:00:00")]), "the last Vig verdict on #7 at aaaaaaa is HOLD")
-NO_VIG = "#7 has no Vig verdict on its final commit aaaaaaa"
+check("no play by Vig", why(comments=()), "#7 has no Vig release verdict on its final commit aaaaaaa")
+check("Vig played an older commit", why(comments=[comment(VIG["body"].replace(HEAD, OLD), "11:00:00")]), "#7 has no Vig release verdict on its final commit aaaaaaa")
+check("Vig names the commit only in short", why(comments=[comment("Vig PASS aaaaaaa", "11:00:00")]), "#7 has no Vig release verdict on its final commit aaaaaaa")
+check("a pass that only covers a part", why(comments=[comment(f"Vig scoped PASS, icon only, exact {HEAD}, review 555", "11:00:00")]), "#7 has no Vig release verdict on its final commit aaaaaaa")
+check("  and one after the release pass takes nothing back", why(comments=[VIG, comment(f"Vig scoped PASS, clip, {HEAD}", "12:00:00")]), "")
+check("a release pass that doesn't name its review", why(comments=[comment(f"Vig RELEASE PASS {HEAD}", "11:00:00")]), "Vig's release pass on #7 doesn't name the review it goes by, 555")
+check("a newer review than the one it names", why(reviews=[CODEX, review("FRESH-EYES REVIEW: PASS", "12:00:00", number=777)]), "Vig's release pass on #7 doesn't name the review it goes by, 777")
+check("ChatGPT's own build", why(opened="chatgpt-codex-connector"), "#7 was opened through ChatGPT, so its own pass can't count as somebody else's")
+check("a pull request opened by hand", why(opened=None), "#7 was opened through no known app, so a pass can't count as somebody else's")
+check("somebody else writes about Vig", why(comments=[comment(f"Waiting for Vig's PASS at {HEAD}", "11:00:00")]), "#7 has no Vig release verdict on its final commit aaaaaaa")
+check("Vig's hold after a pass", why(comments=[VIG, comment(f"**Vig scoped HOLD — exact {HEAD}.** Real progress, a PASS is near.", "12:00:00")]), "the last Vig release verdict on #7 at aaaaaaa is HOLD")
+NO_VIG = "#7 has no Vig release verdict on its final commit aaaaaaa"
 check("the builder writes Vig's pass itself", why(comments=[comment(VIG["body"], "11:00:00", "claude")]), NO_VIG)
 check("Vig's pass typed by hand", why(comments=[comment(VIG["body"], "11:00:00", None)]), NO_VIG)
 check("Vig's pass in a review, where GitHub doesn't say who wrote it", why(comments=(), reviews=[CODEX, review(VIG["body"], "11:00:00")]), NO_VIG)
-check("Vig's comment changed afterwards", why(comments=[{**VIG, "updated_at": "2027-01-01T12:00:00Z"}]), "the last Vig verdict on #7 at aaaaaaa is in a comment that was edited afterwards, so it needs a fresh one")
+check("Vig's comment changed afterwards", why(comments=[{**VIG, "updated_at": "2027-01-01T12:00:00Z"}]), "the last Vig release verdict on #7 at aaaaaaa is in a comment that was edited afterwards, so it needs a fresh one")
 check("  and a fresh one clears it", why(comments=[{**VIG, "updated_at": "2027-01-01T12:00:00Z"}, comment(VIG["body"], "13:00:00")]), "")
-check("the builder can't lift Vig's hold", why(comments=[comment(f"Vig HOLD {HEAD}", "11:00:00"), comment(VIG["body"], "12:00:00", "claude")]), "the last Vig verdict on #7 at aaaaaaa is HOLD")
+check("the builder can't lift Vig's hold", why(comments=[comment(f"Vig HOLD {HEAD}", "11:00:00"), comment(VIG["body"], "12:00:00", "claude")]), "the last Vig release verdict on #7 at aaaaaaa is HOLD")
 STRANGER = {"user": {"login": "somebody"}}
 check("a stranger's review", why(reviews=[{**CODEX, **STRANGER}]), "#7 has no review verdict on its final commit aaaaaaa")
-check("a stranger's play verdict", why(comments=[{**VIG, **STRANGER}]), "#7 has no Vig verdict on its final commit aaaaaaa")
+check("a stranger's play verdict", why(comments=[{**VIG, **STRANGER}]), "#7 has no Vig release verdict on its final commit aaaaaaa")
 check("a stranger can't block a build either", why(reviews=[CODEX, {**review("FRESH-EYES REVIEW: FAIL", "13:00:00"), **STRANGER}]), "")
 check("merged onto a newer main", why(trees=("t", "u")), "#7 was merged onto a newer main, so the merged code isn't exactly what was reviewed")
 
