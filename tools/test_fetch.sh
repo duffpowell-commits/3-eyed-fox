@@ -63,9 +63,9 @@ is "app id that only looks alike" "the APK is not com.duffpowell.lethemoor" 1 fe
 is "another APK version" "the APK is not com.duffpowell.lethemoor" 1 fetch AAPT="s/versionCode='[0-9]*'/versionCode='1'/"
 is "another signing key" "signed with another key" 1 fetch SIGN="s/SHA-256 digest: .*/SHA-256 digest: 00/"
 is "a second signer" "signed with another key" 1 fetch SIGN="\$ a Signer #2 certificate SHA-256 digest: 00"
-for f in index.pck index.wasm index.js; do is "web build without $f" "web build's $f is missing" 1 fetch LOSE=$f; done
+for f in lethemoor-c263839.pck lethemoor-c263839.wasm lethemoor-c263839.js; do is "web build without $f" "web build's $f is missing" 1 fetch LOSE=$f; done
 is "web build without its page" "index.html is missing" 1 fetch LOSE=index.html
-is "web build cut short" "index.pck is missing or not" 1 fetch CUT=index.pck
+is "web build cut short" "lethemoor-c263839.pck is missing or not" 1 fetch CUT=lethemoor-c263839.pck
 
 # --- find_new.sh. A real done-... artifact doesn't exist for a made-up repo name's answer, so it is edited in.
 GITHUB_REPOSITORY=duffpowell-commits/3-eyed-fox; export GITHUB_REPOSITORY
