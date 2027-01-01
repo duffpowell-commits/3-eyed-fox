@@ -1,27 +1,74 @@
-# Publishes the studio site. Runs only when someone presses "Run workflow": merging alone publishes nothing.
+# Publishes the studio site. Merging alone publishes nothing. It runs in two ways:
+# - Someone presses "Run workflow": the pages on main go live, with every game at the build that is live already.
+# - "Put a finished build up" calls it with a build that passed its checks: that game moves, nothing else does.
+# It stops before anything is published if a game's files aren't exactly the ones that were checked, and reads the live site back after.
+# If that last read fails, the new files may already be live. To go back, run it with the number of an earlier good run.
 name: Publish studio site
 on:
   workflow_dispatch:
+    inputs:
+      go_back_to:
+        description: To go back, the id of an earlier good run (the number in its address). Puts up exactly what that run put up
+        type: string
+        default: ""
+      first:
+        description: Only for the very first publish with builds.json
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      game:
+        description: The game in games.txt whose checked build is in this run's artifact called build-(game)
+        type: string
+        required: true
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
-concurrency:
-  group: pages
 jobs:
-  deploy:
+  publish: # tools/go_back.sh looks for this name
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: github-pages
+    concurrency:
+      group: pages
+    env:
+      GAME: ${{ inputs.game }}
+      GO_BACK_TO: ${{ inputs.go_back_to }}
+      SAVED: github-pages${{ inputs.game && format('-{0}', inputs.game) || '' }}
+      FIRST: ${{ inputs.first && '--first' || '' }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build the site with the reviewed game build
+      - uses: actions/download-artifact@v4
+        if: inputs.game
+        with:
+          name: build-${{ inputs.game }}
+          path: build
+      - name: Build the site
+        if: ${{ !inputs.go_back_to }}
         run: |
-          tools/build_site.sh
-          { echo '### Published'; echo '```'; cat receipt.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          set -o pipefail
+          tools/build_site.py $FIRST ${GAME:+"$GAME=build"} | tee receipt.txt
+          { echo '### Publishing'; echo '```'; cat receipt.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Or take exactly what an earlier run put up
+        if: inputs.go_back_to
+        run: |
+          set -o pipefail
+          tools/go_back.sh "$GO_BACK_TO" _site | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/configure-pages@v5
-      # Kept for 90 days as a copy of what went live. To roll back, re-run the last good run (GitHub allows it for 30 days).
+      # Kept for 90 days, so "go back to" can put it up again.
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: ${{ env.SAVED }}
           path: _site
           retention-days: 90
       - uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.SAVED }}
+      - name: Read the live site back
+        run: |
+          set -o pipefail
+          tools/build_site.py --live | tee -a "$GITHUB_STEP_SUMMARY"

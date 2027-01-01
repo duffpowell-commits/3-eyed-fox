@@ -4,5 +4,10 @@ One-page studio site. `index.html` + `img/` is the site; `standalone.html` is th
 
 Hosted free on Netlify. The email sign-up uses Netlify Forms (form name `news`); submissions show under the site's Forms tab.
 
-## New studio site (in review)
-`site/` is the 3idfoxstudios.com site. `.github/workflows/pages.yml` publishes it with the game build, on demand only. The old Netlify page above is unchanged.
+## Studio site
+`site/` is the 3idfoxstudios.com site.
+
+- **Publish studio site** (`pages.yml`) puts the pages on main live. By hand only. Every game stays at the build that is live.
+- **Put finished builds up** (`update_games.yml`) brings each game's newest finished build to the site and its itch.io page, after its checks. See `docs/UPDATES.md`, and `games.txt` for the list.
+
+The old Netlify page above is unchanged.

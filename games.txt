@@ -1,0 +1,14 @@
+# The games that stay current by themselves, one line each. Columns, split by |
+#   page     the itch.io page name (3-eyedfox.itch.io/<page>)
+#   repo     where its builds come from: green main runs of that repo's build.yml
+#   app id   the package the phone app must be
+#   web      the name of the run artifact with the web build
+#   phone    the name of the run artifact with the phone app
+#   android  clean = only a release export goes up (Duff, Jan 1, 2027, 1:21 AM: "clean only"). any = it goes up as built: Lethemoor's page
+#            has a test build up now, and Duff said at 1:15 AM that those are fine too
+#   site     its folder under 3idfoxstudios.com/play/, or - when the site only links to itch
+# Not here on purpose: Rush (its own build uploads to itch) and Duff Quest (Duff turned that off on Dec 24, 2026).
+# Not here yet: No One Owns Tomorrow, Wash Rinse Regret (its page is duff-quest) and Total Foxup, until their builds keep a release web build as a run artifact.
+the-devil-you-owe | hunter     | com.duffpowell.hunter    | web           | apk           | clean | devil-you-owe
+lethemoor         | lethemoor  | com.duffpowell.lethemoor | lethemoor-web | lethemoor-apk | any   | -
+pirate-rpg        | pirate-rpg | com.duffpowell.piraterpg | web           | apk           | clean | -
