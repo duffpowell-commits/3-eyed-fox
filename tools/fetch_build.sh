@@ -3,18 +3,14 @@
 # The APK comes from its repo's dev release. Web files come from the repo's gh-pages branch, or from a web zip on the
 # same release for a repo without one. Every file must have been published by the one green main build that
 # version.json names, so a file left over from an older build stops it.
-# Usage: tools/fetch_build.sh <itch page name> <new output folder>      Needs gh (GH_TOKEN), git, jq, aapt, apksigner.
+# Usage: tools/fetch_build.sh <page in games.txt> <new output folder>      Needs gh (GH_TOKEN), git, jq, aapt, apksigner.
 set -eu
 stop() { echo "STOP: $*"; exit 1; }
 studio=f46723eedc1833de9f170584e254547ce15e37c171559317454d3b55d9497a27 # the signing key every game shares, except Lethemoor
-webzip= key=$studio
-case "$1" in
-  the-devil-you-owe) repo=hunter package=com.duffpowell.hunter ;;
-  no-one-owns-tomorrow) repo=chaosisthemotheroforder package=com.duffpowell.chaosisthemotheroforder ;;
-  lethemoor) repo=lethemoor package=com.duffpowell.lethemoor key=de71980e26b27b9a29c4857f92ebc4469d20bd544394d4b5fa7732fe9cdbe1ff ;;
-  pirate-rpg) repo=pirate-rpg package=com.duffpowell.piraterpg webzip=pirate-rpg_web.zip ;; # Salt & Articles
-  *) stop "no build source for $1" ;;
-esac
+here=$(dirname "$0")
+repo=$("$here/game.sh" "$1" repo) package=$("$here/game.sh" "$1" app) webzip=$("$here/game.sh" "$1" web) key=$studio
+[ "$webzip" != gh-pages ] || webzip=
+[ "$repo" != lethemoor ] || key=de71980e26b27b9a29c4857f92ebc4469d20bd544394d4b5fa7732fe9cdbe1ff
 api=repos/duffpowell-commits/$repo
 out=$2
 [ ! -e "$out" ] || stop "$out already exists"
@@ -40,10 +36,14 @@ during() { # what, time (UTC, like GitHub writes it): stops unless build $code p
   ok=$(jq -n --arg t "$2" --arg a "$from" --arg b "$to" '$t >= $a and $t <= $b')
   [ "$ok" = true ] || stop "$1 was not published by build $code (it is from $2, the build ran $from to $to)."
 }
-# If another main build ran at the same time, the time of a file can't say which of the two made it.
-others=$(gh api "$api/actions/workflows/build.yml/runs?branch=main&per_page=50" |
-  jq --arg a "$from" --arg b "$to" --argjson n "$code" '[.workflow_runs[] | select(.run_number != $n and .run_started_at <= $b and .updated_at >= $a)] | length')
-[ "$others" = 0 ] || stop "another main build ran at the same time as build $code, so its files can't be told apart."
+# If another main build ran at the same time, the time of a file can't say which of the two made it. A build that was only
+# waiting its turn made nothing, and GitHub counts its start from when it began to wait, so look at when its jobs really ran.
+for id in $(gh api "$api/actions/workflows/build.yml/runs?branch=main&per_page=50" |
+  jq --arg a "$from" --arg b "$to" --argjson n "$code" '.workflow_runs[] | select(.run_number != $n and .run_started_at <= $b and .updated_at >= $a) | .id'); do
+  busy=$(gh api "$api/actions/runs/$id/jobs?per_page=100" |
+    jq --arg a "$from" --arg b "$to" '[.jobs[] | select(.status == "in_progress" or .status == "completed") | select(.conclusion != "skipped") | select(.started_at <= $b and (.completed_at // "9999") >= $a)] | length')
+  [ "$busy" = 0 ] || stop "another main build ran at the same time as build $code, so its files can't be told apart."
+done
 for f in version.json "$repo.apk" $webzip; do
   during "$f" "$(field "$f" updated_at)"
   by=$(printf '%s\n' "$release" | jq -r --arg n "$f" '.assets[] | select(.name == $n) | .uploader.login')

@@ -1,0 +1,118 @@
+# The hook. When a game's main build finishes green, that game's repo runs this with its name from games.txt (docs/HOOK.md).
+# 1. check: gets the build GitHub made, proves the files belong to it, and starts the game in a browser.
+# 2. site and itch: only then does it go to 3idfoxstudios.com and the game's itch.io page. Each works without the other.
+# A build that fails a check changes nothing: the last good one stays up, and an issue called "Update stopped: <game>" says why.
+# No timer. "Run workflow" by hand does the same thing and is safe to repeat.
+name: Bring a game up to date
+run-name: "Bring ${{ inputs.game }} up to date"
+on:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: The game's name in games.txt, like the-devil-you-owe
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: update-${{ inputs.game }}
+env:
+  GAME: ${{ inputs.game }}
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      ready: ${{ steps.get.outputs.ready }}
+      site: ${{ steps.get.outputs.site }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the Android build tools
+        run: ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1 >> "$GITHUB_PATH"
+      - name: Get the newest build and prove its files
+        id: get
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          echo "site=$(tools/game.sh "$GAME" site)" >> "$GITHUB_OUTPUT"
+          repo=$(tools/game.sh "$GAME" repo)
+          if tools/fetch_build.sh "$GAME" build | tee shown.txt; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            { echo '```'; cat shown.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # A newer build in the middle of publishing looks like a mix of two. Its own hook comes when it is done.
+          busy=$(gh api "repos/duffpowell-commits/$repo/actions/workflows/build.yml/runs?branch=main&per_page=5" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          [ "$busy" != 0 ] || exit 1
+          echo "A newer $GAME build is still being made. Nothing changed, and this runs again when it is done." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Start the game in a browser
+        if: steps.get.outputs.ready == 'true'
+        run: |
+          pip install -q playwright==1.56.0 pillow==12.0.0
+          tools/boot_check.py build/web build/started.png
+      # Kept for 90 days as the copy to go back to.
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.get.outputs.ready == 'true'
+        with:
+          name: build
+          path: build
+          retention-days: 90
+  site:
+    needs: check
+    if: needs.check.outputs.ready == 'true' && needs.check.outputs.site != '-'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      game: ${{ inputs.game }}
+  itch:
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: itch # holds the key, so nothing else here can read it
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: build
+          path: build
+      - name: Upload, then read back what itch has
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          [ -n "$BUTLER_API_KEY" ] || { echo "::error::The itch environment has no secret named BUTLER_API_KEY. Nothing was uploaded."; exit 1; }
+          curl -fsSL --retry 3 -o butler.zip https://broth.itch.zone/butler/linux-amd64/15.32.0/archive/default
+          unzip -qo butler.zip -d butler && chmod +x butler/butler
+          export PATH="$PWD/butler:$PATH"
+          set -o pipefail
+          tools/push_itch.sh "$GAME" build | tee -a "$GITHUB_STEP_SUMMARY"
+  report:
+    needs: [check, site, itch]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      CHECK: ${{ needs.check.result }}
+      SITE: ${{ needs.site.result }}
+      ITCH: ${{ needs.itch.result }}
+    steps:
+      - name: Say it when something stopped, and close it when it works again
+        run: |
+          title="Update stopped: $GAME"
+          open=$(gh issue list --state open --limit 200 --json number,title | jq -r --arg t "$title" '[.[] | select(.title == $t)][0].number // empty')
+          case " $CHECK $SITE $ITCH " in
+            *" failure "* | *" cancelled "*)
+              printf 'The last good build stays up where a step stopped.\n\n- Build checks: %s\n- Website: %s\n- itch.io: %s\n\n[What happened](%s)\n' "$CHECK" "$SITE" "$ITCH" "$RUN" > body.md
+              if [ -n "$open" ]; then gh issue comment "$open" --body-file body.md; else gh issue create --title "$title" --body-file body.md; fi ;;
+            *)
+              [ -z "$open" ] || [ "$ITCH" != success ] || gh issue close "$open" --comment "Working again: $RUN" ;;
+          esac

@@ -1,0 +1,13 @@
+# The games the hook keeps current, one line each. Columns, split by |
+#   page     the itch.io page name (3-eyedfox.itch.io/<page>). Also the name a game's repo sends to "Bring a game up to date".
+#   repo     where its builds come from
+#   app id   the package the phone app must be
+#   web      gh-pages, or the name of the web zip on the repo's dev release
+#   android  any = the phone app goes up as built. clean = only a release export does (Duff, Jan 1, 2027: "clean only")
+#   site     its folder under 3idfoxstudios.com/play/, or - when the site only links to itch
+# Not here on purpose: Rush (its own build uploads to itch) and Duff Quest (Duff turned that off on Dec 24, 2026).
+# The page duff-quest is Wash, Rinse, Regret, repo wwr. It and Total Foxup join once their repos publish a web build.
+the-devil-you-owe    | hunter                  | com.duffpowell.hunter                  | gh-pages           | clean | devil-you-owe
+no-one-owns-tomorrow | chaosisthemotheroforder | com.duffpowell.chaosisthemotheroforder | gh-pages           | any   | -
+lethemoor            | lethemoor               | com.duffpowell.lethemoor               | gh-pages           | any   | -
+pirate-rpg           | pirate-rpg              | com.duffpowell.piraterpg               | pirate-rpg_web.zip | clean | -

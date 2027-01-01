@@ -1,23 +1,42 @@
-# Publishes the studio site. Runs only when someone presses "Run workflow": merging alone publishes nothing.
+# Publishes the studio site. Merging alone publishes nothing. It runs in two ways:
+# - Someone presses "Run workflow": the pages on main go live, with every game at the build that is live already.
+# - "Bring a game up to date" calls it with a new build that passed its checks: that game moves, nothing else does.
+# It stops before anything is published if a game's files aren't exactly the ones that were checked, and reads the live site back after.
 name: Publish studio site
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      game:
+        description: The game in games.txt whose checked build is in this run's "build" artifact
+        type: string
+        default: ""
 permissions:
   contents: read
   pages: write
   id-token: write
-concurrency:
-  group: pages
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: github-pages
+    concurrency:
+      group: pages
     steps:
       - uses: actions/checkout@v4
-      - name: Build the site with the reviewed game build
+      - uses: actions/download-artifact@v4
+        if: inputs.game != ''
+        with:
+          name: build
+          path: build
+      - name: Build the site
+        env:
+          GAME: ${{ inputs.game }}
         run: |
-          tools/build_site.sh
-          { echo '### Published'; echo '```'; cat receipt.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          set -o pipefail
+          tools/build_site.py ${GAME:+"$GAME=build"} | tee receipt.txt
+          { echo '### Publishing'; echo '```'; cat receipt.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/configure-pages@v5
       # Kept for 90 days as a copy of what went live. To roll back, re-run the last good run (GitHub allows it for 30 days).
       - uses: actions/upload-pages-artifact@v3
@@ -25,3 +44,7 @@ jobs:
           path: _site
           retention-days: 90
       - uses: actions/deploy-pages@v4
+      - name: Read the live site back
+        run: |
+          set -o pipefail
+          tools/build_site.py --live | tee -a "$GITHUB_STEP_SUMMARY"

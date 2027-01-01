@@ -31,30 +31,32 @@ echo "$c $5 ${6:-}" >> "$T/log"
 if [ -n "${6:-}" ]; then echo "$5" > "$T/hidden"; else echo "$5" > "$T/$c"; fi
 F
 chmod +x "$T/bin/curl" "$T/bin/butler"
-push() { PATH="$T/bin:$PATH" WAIT=0 TRIES=2 "$here/push_itch.sh" pirate-rpg "$T/b" "$1"; }
+push() { PATH="$T/bin:$PATH" WAIT=0 TRIES=2 "$here/push_itch.sh" "${1:-pirate-rpg}" "$T/b"; }
 state() { rm -f "$T/html5" "$T/android" "$T/log" "$T/down" "$T"/fail_* "$T/asked" "$T/flip" "$T/blind" "$T/hidden"; [ -z "$1" ] || echo "$1" > "$T/html5"; [ -z "$2" ] || echo "$2" > "$T/android"; }
 log() { [ -e "$T/log" ] && cat "$T/log" || echo "no pushes"; }
-state "" "";           is "first upload is hidden" "uploaded HIDDEN" 0 push web; is "  and passes --hidden" "html5 0.1.75 --hidden" 0 log
-state 0.1.70 0.1.70;   is "update is read back" "android: itch now shows 0.1.75" 0 push web+android
-state 0.1.70 0.1.70;   is "web only" "html5: itch now shows 0.1.75" 0 push web; is "  leaves android alone" 0.1.70 0 cat "$T/android"
-state 0.1.75 0.1.75;   is "same build is a no-op" "already 0.1.75" 0 push web+android; is "  pushes nothing" "no pushes" 0 log
-state 0.1.80 0.1.70;   is "older build is refused" "newer than 0.1.75" 1 push web+android; is "  pushes nothing" "no pushes" 0 log
-state 0.1.70 0.1.80;   is "refused if only android is newer" "newer than 0.1.75" 1 push web+android; is "  before web is touched" "no pushes" 0 log
-state 0.1.70 0.1.70; : > "$T/down";         is "itch unreachable" "Nothing was uploaded" 1 push web; is "  pushes nothing" "no pushes" 0 log
-state 0.1.70 0.1.70; : > "$T/fail_android"; is "android fails after web" "Already uploaded in this run: html5" 1 push web+android
-rm "$T/fail_android";                       is "  repeat finishes it" "android: itch now shows 0.1.75" 0 push web+android; is "  without web again" "html5: already 0.1.75" 0 push web
-state "" ""; : > "$T/blind"; is "hidden upload that can't be read back" "itch doesn't show 0.1.75" 1 push web
-state 0.1.70 0.1.70; echo '{"latest":"0.1.90"}' > "$T/flip"; is "newer build lands meanwhile" "newer than 0.1.75" 1 push web+android; is "  pushes nothing" "no pushes" 0 log
-state 0.1.70 0.1.70; echo 'oops' > "$T/flip"; is "itch stops answering meanwhile" "can't tell" 1 push web+android; is "  pushes nothing" "no pushes" 0 log
+state "" "";           is "first upload is hidden" "uploaded HIDDEN" 0 push; is "  and passes --hidden" "html5 0.1.75 --hidden" 0 log
+state 0.1.70 0.1.70;   is "update is read back" "android: itch now shows 0.1.75" 0 push
+state 0.1.70 0.1.70;   is "web goes up too" "html5: itch now shows 0.1.75" 0 push
+state 0.1.75 0.1.75;   is "same build is a no-op" "already 0.1.75" 0 push; is "  pushes nothing" "no pushes" 0 log
+state 0.1.80 0.1.70;   is "older build is refused" "newer than 0.1.75" 1 push; is "  pushes nothing" "no pushes" 0 log
+state 0.1.70 0.1.80;   is "refused if only android is newer" "newer than 0.1.75" 1 push; is "  before web is touched" "no pushes" 0 log
+state 0.1.70 0.1.70; : > "$T/down";         is "itch unreachable" "Nothing was uploaded" 1 push; is "  pushes nothing" "no pushes" 0 log
+state 0.1.70 0.1.70; : > "$T/fail_android"; is "android fails after web" "Already uploaded in this run: html5" 1 push
+rm "$T/fail_android";                       is "  repeat finishes it" "android: itch now shows 0.1.75" 0 push; is "  without web again" "html5: already 0.1.75" 0 push
+state "" ""; : > "$T/blind"; is "hidden upload that can't be read back" "itch doesn't show 0.1.75" 1 push
+state 0.1.70 0.1.70; echo '{"latest":"0.1.90"}' > "$T/flip"; is "newer build lands meanwhile" "newer than 0.1.75" 1 push; is "  pushes nothing" "no pushes" 0 log
+state 0.1.70 0.1.70; echo 'oops' > "$T/flip"; is "itch stops answering meanwhile" "can't tell" 1 push; is "  pushes nothing" "no pushes" 0 log
 echo "apk: x, debug (test build)" > "$T/b/receipt.txt"
-state 0.1.70 0.1.70; is "debug APK is refused" "debug (test) build" 1 push web+android; is "  pushes nothing" "no pushes" 0 log
-state 0.1.70 0.1.70; is "debug APK on purpose" "android: itch now shows 0.1.75" 0 push web+debug-android
+state 0.1.70 0.1.70; is "debug APK, page takes clean ones only" "android: left alone" 0 push; is "  leaves android alone" 0.1.70 0 cat "$T/android"; is "  but the web build goes up" "html5 0.1.75" 0 log
+state 0.1.70 0.1.70; is "debug APK, page takes any" "android: itch now shows 0.1.75" 0 push no-one-owns-tomorrow
+state 0.1.70 0.1.70; is "game that isn't listed" "no complete line in games.txt" 1 push duff-quest; is "  pushes nothing" "no pushes" 0 log
 
 # --- fetch_build.sh. Each case changes one answer on its way in. EDIT is a jq edit for calls whose address contains ON.
 for c in gh aapt apksigner unzip; do eval "export REAL_$c=$(command -v $c)"; done
 cat > "$T/bin/gh" <<'F'
 #!/bin/sh
 case "$*" in
+  *"/jobs?"*) [ -z "${WAITED:-}" ] && "$REAL_gh" "$@" || "$REAL_gh" "$@" | jq '.jobs[].status = "queued"' ;;
   *"${ON:-nothing}"*) "$REAL_gh" "$@" | jq "$EDIT" ;;
   *) "$REAL_gh" "$@" ;;
 esac
@@ -84,7 +86,10 @@ is "APK from a newer build" "pirate-rpg.apk was not published by build" 1 fetch 
 is "changed file" "doesn't match its digest" 1 fetch ON=releases/tags/dev EDIT="$(asset pirate-rpg.apk digest sha256:0)"
 is "no green build" "no green main build" 1 fetch ON=runs?head_sha EDIT='.workflow_runs = []'
 is "another build number" "no green main build" 1 fetch ON=runs?head_sha EDIT='.workflow_runs[].run_number = 1'
-is "another build at the same time" "ran at the same time" 1 fetch ON=runs?branch EDIT='.workflow_runs += [.workflow_runs[] | select(.run_number == 75) | .run_number = 74]'
+# Listing the newest build a second time under another number makes its own jobs look like another build's.
+other='.workflow_runs += [.workflow_runs[0] | .run_number = 1]'
+is "another build at the same time" "ran at the same time" 1 fetch ON=runs?branch EDIT="$other"
+is "a build that only waited its turn" "receipt: " 0 fetch ON=runs?branch EDIT="$other" WAITED=1
 is "file uploaded by hand" "uploaded by someone, not by a build" 1 fetch ON=releases/tags/dev EDIT="$(asset pirate-rpg_web.zip uploader.login someone)"
 is "signature fails but prints its key" "signature doesn't verify" 1 fetch SIGNRC=1
 is "app id that only looks alike" "the APK is not com.duffpowell.piraterpg" 1 fetch AAPT='s/com.duffpowell/comXduffpowell/'

@@ -1,0 +1,46 @@
+# Checks every pull request: the tools' own tests, then a full dry run with the newest real build of The Devil You Owe.
+# It publishes and uploads nothing.
+name: Check
+on:
+  pull_request:
+permissions:
+  contents: read
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/test_site.py
+      - run: ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1 >> "$GITHUB_PATH"
+      - run: tools/test_itch.sh
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1 >> "$GITHUB_PATH"
+      - name: Every game's newest build, files proven
+        run: |
+          for game in $(awk -F' *[|] *' '!/^#/ && NF { print $1 }' games.txt); do
+            echo "== $game"; tools/fetch_build.sh "$game" "builds/$game"
+          done
+      - name: Every one starts in a browser
+        run: |
+          pip install -q playwright==1.56.0 pillow==12.0.0
+          for build in builds/*; do echo "== $build"; tools/boot_check.py "$build/web" "$build.png"; done
+      - name: A build that can't start is caught
+        run: |
+          cp -r builds/the-devil-you-owe/web broken && truncate -s 20000000 broken/index.pck
+          if LOAD_SECONDS=60 tools/boot_check.py broken; then echo "::error::A cut-off build passed"; exit 1; fi
+      - name: The site builds with it
+        run: |
+          tools/build_site.py the-devil-you-owe=builds/the-devil-you-owe
+          tools/boot_check.py _site/play/devil-you-owe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: started
+          path: builds/*.png
