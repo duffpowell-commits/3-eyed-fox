@@ -1,0 +1,84 @@
+# Puts one reviewed build of a game on its itch.io page. Runs only when someone presses "Run workflow".
+# 1. Run it with the receipt box empty: it checks the newest build and shows a receipt. Nothing is uploaded.
+# 2. Review and play that build. Then run it again from main with that receipt: it uploads only if the files are exactly the same.
+# The upload job uses the "itch" environment. With Duff as its required reviewer (Settings > Environments > itch), it waits for his tap.
+# Limit that environment to the main branch too.
+# Keep the BUTLER_API_KEY secret in that environment, so nothing else here can read it.
+# Rush isn't here: its own build already uploads to itch.
+name: Update a game on itch.io
+on:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: Game (pirate-rpg is Salt & Articles)
+        type: choice
+        options: [the-devil-you-owe, no-one-owns-tomorrow, lethemoor, pirate-rpg]
+      receipt:
+        description: Receipt of the reviewed build. Empty = check only. Filled = upload to itch.io
+        type: string
+        default: ""
+      files:
+        description: What to upload. A debug (test) Android build needs the last choice
+        type: choice
+        options: [web, web+android, web+debug-android]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: itch-${{ inputs.game }}
+env:
+  GAME: ${{ inputs.game }}
+  RECEIPT: ${{ inputs.receipt }}
+  FILES: ${{ inputs.files }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the Android build tools
+        run: ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1 >> "$GITHUB_PATH"
+      - name: Test the tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/test_itch.sh
+      - name: Get the newest build and write its receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          tools/fetch_build.sh "$GAME" build | tee shown.txt
+          { echo '```'; cat shown.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Stop unless this is the reviewed build
+        if: inputs.receipt != ''
+        run: |
+          [ "receipt: $RECEIPT" = "$(cat build/receipt.id)" ] || { echo "::error::The newest build is not the one with that receipt. Nothing was uploaded."; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Uploads only run from main. Nothing was uploaded."; exit 1; }
+      # Kept for 90 days as the copy to go back to.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.game }}
+          path: build
+          retention-days: 90
+  upload:
+    needs: check
+    if: inputs.receipt != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: itch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.game }}
+          path: build
+      - name: Upload, then read back what itch has
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          [ -n "$BUTLER_API_KEY" ] || { echo "::error::Add the BUTLER_API_KEY secret to the itch environment first. Nothing was uploaded."; exit 1; }
+          curl -fsSL --retry 3 -o butler.zip https://broth.itch.zone/butler/linux-amd64/15.32.0/archive/default
+          unzip -qo butler.zip -d butler && chmod +x butler/butler
+          export PATH="$PWD/butler:$PATH"
+          set -o pipefail
+          tools/push_itch.sh "$GAME" build "$FILES" | tee -a "$GITHUB_STEP_SUMMARY"
