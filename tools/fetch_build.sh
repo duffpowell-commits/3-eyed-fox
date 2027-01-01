@@ -40,13 +40,22 @@ during() { # what, time (UTC, like GitHub writes it): stops unless build $code p
   ok=$(jq -n --arg t "$2" --arg a "$from" --arg b "$to" '$t >= $a and $t <= $b')
   [ "$ok" = true ] || stop "$1 was not published by build $code (it is from $2, the build ran $from to $to)."
 }
-for f in version.json "$repo.apk" $webzip; do during "$f" "$(field "$f" updated_at)"; done
+# If another main build ran at the same time, the time of a file can't say which of the two made it.
+others=$(gh api "$api/actions/workflows/build.yml/runs?branch=main&per_page=50" |
+  jq --arg a "$from" --arg b "$to" --argjson n "$code" '[.workflow_runs[] | select(.run_number != $n and .run_started_at <= $b and .updated_at >= $a)] | length')
+[ "$others" = 0 ] || stop "another main build ran at the same time as build $code, so its files can't be told apart."
+for f in version.json "$repo.apk" $webzip; do
+  during "$f" "$(field "$f" updated_at)"
+  by=$(printf '%s\n' "$release" | jq -r --arg n "$f" '.assets[] | select(.name == $n) | .uploader.login')
+  [ "$by" = "github-actions[bot]" ] || stop "$f was uploaded by $by, not by a build."
+done
 
 apk="$out/android/$1-$code.apk"
 get "$repo.apk" "$apk"
 info=$(aapt dump badging "$apk" 2>/dev/null) || true # it gives up on one odd attribute after printing the package line
-echo "$info" | grep -q "^package: name='$package' versionCode='$code' " || stop "the APK is not $package build $code: $(echo "$info" | head -1)"
-signer=$(apksigner verify --print-certs "$apk" 2>/dev/null | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+case "$info" in "package: name='$package' versionCode='$code' "*) ;; *) stop "the APK is not $package build $code: $(echo "$info" | head -1)" ;; esac
+certs=$(apksigner verify --print-certs "$apk" 2>/dev/null) || stop "the APK's signature doesn't verify"
+signer=$(echo "$certs" | sed -n 's/^Signer #.* certificate SHA-256 digest: //p') # two signers give two lines, which never match
 [ "$signer" = "$key" ] || stop "the APK is signed with another key: ${signer:-none}"
 manifest=$(aapt dump xmltree "$apk" AndroidManifest.xml)
 case "$manifest" in

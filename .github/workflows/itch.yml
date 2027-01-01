@@ -2,6 +2,7 @@
 # 1. Run it with the receipt box empty: it checks the newest build and shows a receipt. Nothing is uploaded.
 # 2. Review and play that build. Then run it again from main with that receipt: it uploads only if the files are exactly the same.
 # The upload job uses the "itch" environment. With Duff as its required reviewer (Settings > Environments > itch), it waits for his tap.
+# Limit that environment to the main branch too.
 # Keep the BUTLER_API_KEY secret in that environment, so nothing else here can read it.
 # Rush isn't here: its own build already uploads to itch.
 name: Update a game on itch.io
@@ -17,9 +18,9 @@ on:
         type: string
         default: ""
       files:
-        description: What to upload. The receipt says if the Android file is a debug (test) build
+        description: What to upload. A debug (test) Android build needs the last choice
         type: choice
-        options: [web, web+android]
+        options: [web, web+android, web+debug-android]
 permissions:
   contents: read
   actions: read
