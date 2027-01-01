@@ -8,6 +8,6 @@ Hosted free on Netlify. The email sign-up uses Netlify Forms (form name `news`);
 `site/` is the 3idfoxstudios.com site.
 
 - **Publish studio site** (`pages.yml`) puts the pages on main live. By hand only. Every game stays at the build that is live.
-- **Bring a game up to date** (`update_game.yml`) is the hook: a game's finished build reaches the site and its itch.io page by itself, after its checks. See `docs/HOOK.md`, and `games.txt` for the list.
+- **Put finished builds up** (`update_games.yml`) brings each game's newest finished build to the site and its itch.io page, after its checks. See `docs/UPDATES.md`, and `games.txt` for the list.
 
 The old Netlify page above is unchanged.

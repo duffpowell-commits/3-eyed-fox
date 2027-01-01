@@ -1,5 +1,5 @@
 # The build of The Devil You Owe the site starts from: hunter gh-pages commit and the digest of its files.
-# Only used until the live site has a builds.json. After that the live one is the record, and new builds come in through the hook.
+# Only used until the live site has a builds.json. After that the live one is the record, and new builds come in through update_games.yml.
 GAME=the-devil-you-owe
 GAME_SHA=a5798bf42e237707726a28912bb2fc3bde235497
 GAME_DIGEST=070aabaf88a37aaea1c1f6ec2f3e0bab971395fdd48e240c8f5d04a19c55e742

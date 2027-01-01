@@ -2,10 +2,11 @@
 """Builds what gets published into _site: the pages in site/ plus a playable copy of every game with a site folder in games.txt.
 
 Usage: tools/build_site.py [page=folder]   builds _site. page=folder is a build from fetch_build.sh that goes in as the new one.
+       tools/build_site.py --first         the same, for the one time the live site has no builds.json yet: games start from game.lock.
        tools/build_site.py --live          after publishing: waits until the live site serves exactly what _site holds.
 Every other game stays at the build that is live now, copied from the live site and checked file by file. So a page edit never
 changes a game, and a game build that fails its checks never gets here: the last good one stays up.
-The first time, when the live site has no builds.json yet, a game starts from the commit and digest in game.lock.
+Without --first, a live site that doesn't answer with its builds.json stops everything, so a bad moment there can't roll a game back.
 """
 import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from pathlib import Path
@@ -24,9 +25,9 @@ def stop(why):
 def games():
     """[(page, repo, site folder)] for the games that have a playable copy on the site."""
     rows = [[c.strip() for c in l.split("|")] for l in (ROOT / "games.txt").read_text().splitlines() if l.strip() and l[0] != "#"]
-    if any(len(r) != 6 or not all(r) for r in rows):
-        stop("a line in games.txt doesn't have its six columns")
-    return [(r[0], r[1], r[5]) for r in rows if r[5] != "-"]
+    if any(len(r) != 7 or not all(r) for r in rows):
+        stop("a line in games.txt doesn't have its seven columns")
+    return [(r[0], r[1], r[6]) for r in rows if r[6] != "-"]
 
 
 def get(path):
@@ -93,11 +94,13 @@ def from_lock(page, repo, into):
     return {"build": int(m[2]), "source": m[1], "files": files}
 
 
-def build(new):
+def build(new, first):
     listed = games()
     if unknown := set(new) - {page for page, _, _ in listed}:
         stop(f"{unknown.pop()} has no site folder in games.txt")
     raw = get("builds.json")
+    if first == bool(raw):
+        stop("the live site already has a builds.json" if raw else "the live site has no builds.json. Only its very first publish may say so, with --first")
     live = json.loads(raw)["games"] if raw else {}
     shutil.rmtree(OUT, ignore_errors=True)
     shutil.copytree(ROOT / "site", OUT)
@@ -108,13 +111,15 @@ def build(new):
             now[page] = from_build(page, Path(new[page]), into)
             if was and was["build"] > now[page]["build"]:
                 stop(f"{page} {was['build']} is live, newer than {now[page]['build']}")
+            if was and was["build"] == now[page]["build"] and was["files"] != now[page]["files"]:
+                stop(f"{page} {was['build']} is live with other files than this build {was['build']}")
         else:
             now[page] = from_live(page, folder, was, into) if was else from_lock(page, repo, into)
         print(f"{page}: build {now[page]['build']} ({now[page]['source'][:7]}), "
               f"{'new' if page in new else 'as it is live now' if was else 'from game.lock'}, digest {digest(now[page]['files'])}")
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
     (OUT / "builds.json").write_text(json.dumps({"site": commit, "games": now}, indent=1) + "\n")
-    print(f"site commit: {commit}")
+    print(f"site commit: {commit}\nsite digest: {digest(hashes(OUT))}")
 
 
 def check_live():
@@ -142,4 +147,4 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--live"]:
         check_live()
     else:
-        build(dict(a.split("=", 1) for a in sys.argv[1:]))
+        build(dict(a.split("=", 1) for a in sys.argv[1:] if a != "--first"), "--first" in sys.argv[1:])

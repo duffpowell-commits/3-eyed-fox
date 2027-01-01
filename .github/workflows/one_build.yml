@@ -1,85 +1,69 @@
-# The hook. When a game's main build finishes green, that game's repo runs this with its name from games.txt (docs/HOOK.md).
-# 1. check: gets the build GitHub made, proves the files belong to it, and starts the game in a browser.
+# Puts one finished build of one game up. "Put finished builds up" calls it with the exact run that made the build.
+# 1. check: downloads that run's own files, proves them, and starts the game in a browser.
 # 2. site and itch: only then does it go to 3idfoxstudios.com and the game's itch.io page. Each works without the other.
 # A build that fails a check changes nothing: the last good one stays up, and an issue called "Update stopped: <game>" says why.
-# No timer. "Run workflow" by hand does the same thing and is safe to repeat.
-name: Bring a game up to date
-run-name: "Bring ${{ inputs.game }} up to date"
+name: Put a finished build up
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      game:
-        description: The game's name in games.txt, like the-devil-you-owe
-        type: string
-        required: true
+      page: { type: string, required: true }
+      run: { type: string, required: true }
+      build: { type: string, required: true }
+      site: { type: string, required: true }
 permissions:
   contents: read
-concurrency:
-  group: update-${{ inputs.game }}
 env:
-  GAME: ${{ inputs.game }}
+  GAME: ${{ inputs.page }}
+  BUILD: ${{ inputs.build }}
 jobs:
   check:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    outputs:
-      ready: ${{ steps.get.outputs.ready }}
-      site: ${{ steps.get.outputs.site }}
     steps:
       - uses: actions/checkout@v4
       - name: Use the Android build tools
         run: ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1 >> "$GITHUB_PATH"
-      - name: Get the newest build and prove its files
-        id: get
+      - name: Get that run's files and prove them
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
         run: |
           set -o pipefail
-          echo "site=$(tools/game.sh "$GAME" site)" >> "$GITHUB_OUTPUT"
-          repo=$(tools/game.sh "$GAME" repo)
-          if tools/fetch_build.sh "$GAME" build | tee shown.txt; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            { echo '```'; cat shown.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          # A newer build in the middle of publishing looks like a mix of two. Its own hook comes when it is done.
-          busy=$(gh api "repos/duffpowell-commits/$repo/actions/workflows/build.yml/runs?branch=main&per_page=5" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
-          [ "$busy" != 0 ] || exit 1
-          echo "A newer $GAME build is still being made. Nothing changed, and this runs again when it is done." | tee -a "$GITHUB_STEP_SUMMARY"
+          tools/fetch_build.sh "$GAME" "$RUN" build | tee shown.txt
+          { echo '```'; cat shown.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Start the game in a browser
-        if: steps.get.outputs.ready == 'true'
         run: |
           pip install -q playwright==1.56.0 pillow==12.0.0
           tools/boot_check.py build/web build/started.png
       # Kept for 90 days as the copy to go back to.
       - uses: actions/upload-artifact@v4
-        if: always() && steps.get.outputs.ready == 'true'
         with:
-          name: build
+          name: build-${{ inputs.page }}
           path: build
           retention-days: 90
   site:
     needs: check
-    if: needs.check.outputs.ready == 'true' && needs.check.outputs.site != '-'
+    if: inputs.site != '-'
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     uses: ./.github/workflows/pages.yml
     with:
-      game: ${{ inputs.game }}
+      game: ${{ inputs.page }}
   itch:
     needs: check
-    if: needs.check.outputs.ready == 'true'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: itch # holds the key, so nothing else here can read it
+    environment: itch # holds the key, and only lets main use it
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: build
+          name: build-${{ inputs.page }}
           path: build
       - name: Upload, then read back what itch has
         env:
@@ -101,18 +85,29 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      SITE_FOLDER: ${{ inputs.site }}
       CHECK: ${{ needs.check.result }}
       SITE: ${{ needs.site.result }}
       ITCH: ${{ needs.itch.result }}
     steps:
       - name: Say it when something stopped, and close it when it works again
+        id: say
         run: |
           title="Update stopped: $GAME"
           open=$(gh issue list --state open --limit 200 --json number,title | jq -r --arg t "$title" '[.[] | select(.title == $t)][0].number // empty')
-          case " $CHECK $SITE $ITCH " in
-            *" failure "* | *" cancelled "*)
-              printf 'The last good build stays up where a step stopped.\n\n- Build checks: %s\n- Website: %s\n- itch.io: %s\n\n[What happened](%s)\n' "$CHECK" "$SITE" "$ITCH" "$RUN" > body.md
-              if [ -n "$open" ]; then gh issue comment "$open" --body-file body.md; else gh issue create --title "$title" --body-file body.md; fi ;;
-            *)
-              [ -z "$open" ] || [ "$ITCH" != success ] || gh issue close "$open" --comment "Working again: $RUN" ;;
-          esac
+          # Done means every part really ran and passed. A skipped part only counts for a game with no copy on the site.
+          if [ "$CHECK $ITCH" = "success success" ] && { [ "$SITE" = success ] || [ "$SITE $SITE_FOLDER" = "skipped -" ]; }; then
+            [ -z "$open" ] || gh issue close "$open" --comment "Build $BUILD went up: $RUN"
+            echo "done=true" >> "$GITHUB_OUTPUT"; echo "$RUN" > done.txt; exit 0
+          fi
+          printf 'Build %s stopped. A part that stopped keeps the last good build, unless the website failed while it was being read back.\n\n- Build checks: %s\n- Website: %s\n- itch.io: %s\n\n[What happened](%s)\n' "$BUILD" "$CHECK" "$SITE" "$ITCH" "$RUN" > body.md
+          if [ -z "$open" ]; then gh issue create --title "$title" --body-file body.md
+          # Once per build: a repeat of the same trouble adds nothing.
+          elif ! gh issue view "$open" --json body,comments --jq '.body, .comments[].body' | grep -q "^Build $BUILD stopped"; then gh issue comment "$open" --body-file body.md; fi
+      # tools/find_new.sh looks for this, so a build that is up isn't done again.
+      - if: steps.say.outputs.done == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: done-${{ inputs.page }}-${{ inputs.build }}
+          path: done.txt
+          retention-days: 90

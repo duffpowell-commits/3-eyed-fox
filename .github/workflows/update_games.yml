@@ -1,0 +1,54 @@
+# Puts finished builds up by itself: finds every game in games.txt whose newest green main build isn't up yet, and hands
+# each one, by its exact run, to one_build.yml. With nothing new it ends after a few seconds. Safe to repeat.
+# See docs/UPDATES.md.
+name: Put finished builds up
+on:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: A game's name in games.txt, or all
+        type: string
+        default: all
+permissions:
+  contents: read
+concurrency:
+  group: update-games
+jobs:
+  find:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      new: ${{ steps.find.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GAME: ${{ inputs.game || 'all' }}
+        run: |
+          new=$(tools/find_new.sh "$GAME")
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+  up:
+    needs: find
+    if: needs.find.outputs.new != '[]'
+    strategy:
+      fail-fast: false # one game's trouble doesn't hold the others
+      max-parallel: 1 # the site takes one publish at a time
+      matrix:
+        game: ${{ fromJSON(needs.find.outputs.new) }}
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+      issues: write
+    uses: ./.github/workflows/one_build.yml
+    with:
+      page: ${{ matrix.game.page }}
+      run: ${{ matrix.game.run }}
+      build: ${{ matrix.game.build }}
+      site: ${{ matrix.game.site }}

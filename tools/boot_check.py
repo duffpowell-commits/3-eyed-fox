@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Starts a Godot web build in a real browser and fails unless it gets past loading and keeps drawing.
+"""Starts a Godot web build in a real browser and fails unless it gets past loading, draws, and survives taps.
 
 Usage: tools/boot_check.py <folder with index.html> [screenshot.png]
 Needs playwright and Pillow. Uses the installed Chrome, or the browser in the CHROME variable.
-It can't tell whether the game is fun or whether a later level works: only that this build starts.
+It is not a play test: it only shows that this export starts. Play and review happen before a game's pull request is merged.
 """
 import functools, http.server, io, os, sys, threading, time
 from PIL import Image
@@ -49,17 +49,23 @@ def check(folder, shot=None):
                 if time.time() > end:
                     return f"still loading after {LOAD_SECONDS} seconds"
                 page.wait_for_timeout(500)
-            best, began = 0, time.time()
+            best, began, taps = 0, time.time(), 0
             while not crashes and not missing:
                 spent = time.time() - began
                 if spent > (WATCH_SECONDS if best >= COLORS else PICTURE_SECONDS):
                     break
                 page.wait_for_timeout(2000)
+                if best >= COLORS and taps < 3:
+                    page.mouse.click(SIZE["width"] / 2, SIZE["height"] / 2)
+                    taps += 1
+                    page.wait_for_timeout(1000)
                 try:
                     png = page.screenshot(timeout=30000)
                 except TimeoutError:
                     continue
                 colors = len(Image.open(io.BytesIO(png)).convert("RGB").resize((320, 180)).getcolors(320 * 180))
+                if taps == 3 and colors < 3:
+                    return "the screen went blank after a few taps"
                 if colors > best:
                     best = colors
                     if shot:
