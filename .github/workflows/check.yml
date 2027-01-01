@@ -44,3 +44,12 @@ jobs:
         with:
           name: started
           path: builds/*.png
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Can this repo read another repo's build files directly
+        run: |
+          for g in hunter/53016268589 pirate-rpg/53039811645; do
+            r=${g%/*}; id=$(gh api "repos/duffpowell-commits/$r/actions/runs/${g#*/}/artifacts" --jq '.artifacts[]|select(.name=="web")|.id')
+            if gh api "repos/duffpowell-commits/$r/actions/artifacts/$id/zip" > $r.zip; then echo "$r ok"; sha256sum $r.zip; gh api "repos/duffpowell-commits/$r/actions/artifacts/$id" --jq .digest; unzip -l $r.zip | tail -12; else echo "$r refused"; head -c 300 $r.zip; fi
+          done
