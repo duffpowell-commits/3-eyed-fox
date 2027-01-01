@@ -86,8 +86,8 @@ is "APK from a newer build" "pirate-rpg.apk was not published by build" 1 fetch 
 is "changed file" "doesn't match its digest" 1 fetch ON=releases/tags/dev EDIT="$(asset pirate-rpg.apk digest sha256:0)"
 is "no green build" "no green main build" 1 fetch ON=runs?head_sha EDIT='.workflow_runs = []'
 is "another build number" "no green main build" 1 fetch ON=runs?head_sha EDIT='.workflow_runs[].run_number = 1'
-# Listing the newest build a second time under another number makes its own jobs look like another build's.
-other='.workflow_runs += [.workflow_runs[0] | .run_number = 1]'
+# Listing the newest finished build a second time under another number makes its own jobs look like another build's.
+other='.workflow_runs += [[.workflow_runs[] | select(.conclusion == "success")][0] | .run_number = 1]'
 is "another build at the same time" "ran at the same time" 1 fetch ON=runs?branch EDIT="$other"
 is "a build that only waited its turn" "receipt: " 0 fetch ON=runs?branch EDIT="$other" WAITED=1
 is "file uploaded by hand" "uploaded by someone, not by a build" 1 fetch ON=releases/tags/dev EDIT="$(asset pirate-rpg_web.zip uploader.login someone)"
