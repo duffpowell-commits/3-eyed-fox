@@ -55,8 +55,9 @@ get "$repo.apk" "$apk"
 info=$(aapt dump badging "$apk" 2>/dev/null) || true # it gives up on one odd attribute after printing the package line
 case "$info" in "package: name='$package' versionCode='$code' "*) ;; *) stop "the APK is not $package build $code: $(echo "$info" | head -1)" ;; esac
 certs=$(apksigner verify --print-certs "$apk" 2>/dev/null) || stop "the APK's signature doesn't verify"
-signer=$(echo "$certs" | sed -n 's/^Signer #.* certificate SHA-256 digest: //p') # two signers give two lines, which never match
-[ "$signer" = "$key" ] || stop "the APK is signed with another key: ${signer:-none}"
+# Newer apksigner versions word these lines differently and repeat the key per signature scheme. Two different keys give two lines, which never match.
+signer=$(echo "$certs" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u)
+[ "$signer" = "$key" ] || stop "the APK is signed with another key: ${signer:-none in: $(echo "$certs" | head -3)}"
 manifest=$(aapt dump xmltree "$apk" AndroidManifest.xml)
 case "$manifest" in
   *"E: application"*) ;;

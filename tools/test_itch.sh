@@ -95,7 +95,8 @@ is "signature fails but prints its key" "signature doesn't verify" 1 fetch SIGNR
 is "app id that only looks alike" "the APK is not com.duffpowell.piraterpg" 1 fetch AAPT='s/com.duffpowell/comXduffpowell/'
 is "another app" "the APK is not com.duffpowell.piraterpg" 1 fetch AAPT='s/com.duffpowell.piraterpg/com.other.app/'
 is "another APK version" "the APK is not com.duffpowell.piraterpg" 1 fetch AAPT="s/versionCode='[0-9]*'/versionCode='1'/"
-is "another signing key" "signed with another key" 1 fetch SIGN='s/digest: .*/digest: 00/'
+is "another signing key" "signed with another key" 1 fetch SIGN="s/SHA-256 digest: .*/SHA-256 digest: 00/"
+is "a second signer" "signed with another key" 1 fetch SIGN="\$ a Signer #2 certificate SHA-256 digest: 00"
 for f in index.pck index.wasm index.js; do is "web build without $f" "web build's $f is missing" 1 fetch LOSE=$f; done
 is "web build without its page" "index.html is missing" 1 fetch LOSE=index.html
 is "web build cut short" "index.pck is missing or not" 1 fetch CUT=index.pck
