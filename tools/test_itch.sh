@@ -38,6 +38,7 @@ state "" "";           is "first upload waits hidden" "WAITING: still hidden on 
 rm "$T/log";           is "  a repeat still waits" "WAITING" 3 push; is "  and pushes nothing" "no pushes" 0 log
 echo 0.1.75 | tee "$T/html5" > "$T/android"; is "  until it is shown" "android: already 0.1.75" 0 push
 state "" 0.1.70;       is "one channel new, one known" "WAITING: still hidden on itch: html5." 3 push; is "  the known one is updated" 0.1.75 0 cat "$T/android"
+state "" 0.1.70;       is "  and says which is which" "result html5: hidden" 3 push
 state 0.1.70 0.1.70;   is "update is read back" "android: itch has 0.1.75, every file matches" 0 push
 state 0.1.70 0.1.70;   is "web goes up too" "html5: itch has 0.1.75, every file matches" 0 push
 state 0.1.75 0.1.75;   is "same build is a no-op" "already 0.1.75" 0 push; is "  pushes nothing" "no pushes" 0 log
@@ -53,6 +54,7 @@ state 0.1.70 0.1.70; echo '{"latest":"0.1.90"}' > "$T/flip"; is "newer build lan
 state 0.1.70 0.1.70; echo 'oops' > "$T/flip"; is "itch stops answering meanwhile" "can't tell" 1 push; is "  pushes nothing" "no pushes" 0 log
 echo "apk: x, debug (test build)" > "$T/b/receipt.txt"
 state 0.1.70 0.1.70; is "debug APK, page takes clean ones only" "android: left alone" 0 push; is "  leaves android alone" 0.1.70 0 cat "$T/android"; is "  but the web build goes up" "html5 0.1.75" 0 log
+state 0.1.70 0.1.70; is "  and says which is which" "result android: left alone" 0 push
 state 0.1.70 0.1.70; is "debug APK, page takes any" "android: itch has 0.1.75, every file matches" 0 push lethemoor
 state 0.1.70 0.1.70; is "game that isn't listed" "no complete line in games.txt" 1 push duff-quest; is "  pushes nothing" "no pushes" 0 log
 

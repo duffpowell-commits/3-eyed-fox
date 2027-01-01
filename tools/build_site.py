@@ -114,6 +114,8 @@ def build(new, first):
             if was and was["build"] == now[page]["build"] and was["files"] != now[page]["files"]:
                 stop(f"{page} {was['build']} is live with other files than this build {was['build']}")
         else:
+            if not was and not first:
+                stop(f"the live builds.json doesn't name {page}. Its first build has to come in as {page}=<folder>")
             now[page] = from_live(page, folder, was, into) if was else from_lock(page, repo, into)
         print(f"{page}: build {now[page]['build']} ({now[page]['source'][:7]}), "
               f"{'new' if page in new else 'as it is live now' if was else 'from game.lock'}, digest {digest(now[page]['files'])}")

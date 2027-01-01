@@ -61,6 +61,7 @@ jobs:
     environment: itch # holds the key, and only lets main use it
     outputs:
       waiting: ${{ steps.push.outputs.waiting }}
+      results: ${{ steps.push.outputs.results }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -77,7 +78,9 @@ jobs:
           unzip -qo butler.zip -d butler && chmod +x butler/butler
           export PATH="$PWD/butler:$PATH"
           set -o pipefail
-          code=0; tools/push_itch.sh "$GAME" build | tee -a "$GITHUB_STEP_SUMMARY" || code=$?
+          code=0; tools/push_itch.sh "$GAME" build | tee pushed.txt || code=$?
+          cat pushed.txt >> "$GITHUB_STEP_SUMMARY"
+          echo "results=$(sed -n 's/^result //p' pushed.txt | paste -sd ';')" >> "$GITHUB_OUTPUT"
           # 3 = it is on itch but still hidden, so it isn't up yet.
           if [ "$code" = 3 ]; then echo "waiting=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           exit "$code"
@@ -97,6 +100,7 @@ jobs:
       SITE: ${{ needs.site.result }}
       ITCH: ${{ needs.itch.result }}
       WAITING: ${{ needs.itch.outputs.waiting }}
+      RESULTS: ${{ needs.itch.outputs.results }}
     steps:
       - uses: actions/checkout@v4
       - name: Say it when something stopped, and close it when it works again
@@ -105,7 +109,7 @@ jobs:
           # Done means every part really ran and passed, and players can get it. A skipped part only counts for a game with no copy on the site.
           if [ "$CHECK $ITCH$WAITING" = "success success" ] && { [ "$SITE" = success ] || [ "$SITE $SITE_FOLDER" = "skipped -" ]; }; then
             tools/say.sh fine "$GAME" "$BUILD" "$RUN"
-            echo "done=true" >> "$GITHUB_OUTPUT"; echo "$RUN" > done.txt; exit 0
+            echo "done=true" >> "$GITHUB_OUTPUT"; printf '%s\nwebsite: %s\nitch: %s\n' "$RUN" "$SITE" "$RESULTS" | tee done.txt >> "$GITHUB_STEP_SUMMARY"; exit 0
           fi
           [ -z "$WAITING" ] || ITCH="uploaded but hidden. Someone signed in to itch has to test it, show it and hide the old file, once per page (docs/UPDATES.md)"
           printf -- '- Build checks: %s\n- Website: %s\n- itch.io: %s\n\n[What happened](%s)\n' "$CHECK" "$SITE" "$ITCH" "$RUN" > why.md

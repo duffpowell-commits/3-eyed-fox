@@ -65,4 +65,8 @@ for c in $list; do
   fi
   [ -z "$flag" ] || waiting="$waiting $channel"
 done
+for c in html5 android; do
+  case " $waiting " in *" $c "*) state="hidden, players don't have it" ;; *) case "$list" in *"$c:"*) state="public, build $want" ;; *) state="left alone, older build or none" ;; esac ;; esac
+  echo "result $c: $state"
+done
 [ -z "$waiting" ] || { echo "WAITING: still hidden on itch:$waiting. On the itch edit page: test it, show it, then hide the old file."; exit 3; }
