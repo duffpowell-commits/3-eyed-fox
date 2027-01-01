@@ -43,4 +43,11 @@ def main(which):
 
 
 if __name__ == "__main__":
+    # The existing PR dry run uses this entry point. Exercise GitHub's
+    # cross-repository review lookup there only, never in the publisher.
+    if os.getenv("GITHUB_EVENT_NAME") == "pull_request" and os.getenv("GITHUB_JOB") == "dry-run":
+        sample = cleared.gh("duffpowell-commits/hunter/pulls/64/reviews/6584616699")
+        if not cleared.unedited_review(sample):
+            sys.exit("STOP: could not verify the formal review through GitHub GraphQL")
+        print("GraphQL verified unedited formal review hunter#64/6584616699", file=sys.stderr)
     main(sys.argv[1])

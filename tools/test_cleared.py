@@ -27,7 +27,7 @@ CODEX = review(f"FRESH-EYES REVIEW: PASS {HEAD}\n\nAll good.", "10:00:00")
 CLAUDE = comment(f"Claude REVIEW PASS {HEAD}", "10:00:00", "claude", 678)
 VIG = comment(f"Vig RELEASE PASS {HEAD}, review 555\nMovement and Continue work.", "11:00:00")
 RELEASE = comment(f"Vig RELEASE PASS {HEAD}, review 678", "11:00:00")
-PULL = {"number": 7, "merged_at": "x", "merge_commit_sha": MERGE, "base": {"ref": "main"}, "head": {"sha": HEAD}}
+PULL = {"number": 7, "merged_at": "2027-01-01T14:00:00Z", "merge_commit_sha": MERGE, "base": {"ref": "main"}, "head": {"sha": HEAD}}
 
 
 # Exercise the formal review edit check separately without calling GitHub.
@@ -42,7 +42,19 @@ with patch("cleared.subprocess.run") as graphql:
     check("review lookup failed", cleared.unedited_review(CODEX), False)
 
 
-def github(pulls=(PULL,), opened="claude", reviews=(CODEX,), comments=(VIG,), trees=("t", "t"), runs=(), up=(), message=None, opener=cleared.STUDIO):
+BASE = "e" * 40
+
+
+def commit(sha, message, login=cleared.STUDIO):
+    return {"sha": sha, "commit": {"message": message}, "author": {"login": login}, "committer": {"login": login}}
+
+
+def github(pulls=(PULL,), opened="claude", reviews=(CODEX,), comments=(VIG,), trees=("t", "t"), runs=(), up=(), message=None,
+           opener=cleared.STUDIO, commits=None, count=None, comparison="diverged"):
+    if commits is None:
+        trailer = "AI-Agent: " + ("claude" if opened == "claude" else "codex")
+        commits = [commit(HEAD, trailer if message is None else message)]
+
     def gh(path):
         if "/actions/artifacts?name=done-" in path:
             n = path.rsplit("-", 1)[1]
@@ -51,6 +63,12 @@ def github(pulls=(PULL,), opened="claude", reviews=(CODEX,), comments=(VIG,), tr
             return {"workflow_runs": [{"id": 100 + n, "run_number": n, "head_sha": sha} for n, sha in runs]}
         if path.endswith("/pulls"):
             return [p for p in pulls if p["merge_commit_sha"] in path or p.get("any")]
+        if path.endswith("/pulls/7"):
+            return {"commits": len(commits) if count is None else count, "head": {"sha": HEAD, "ref": "test"}}
+        if "/pulls/7/commits?" in path:
+            return commits
+        if "/compare/" in path:
+            return {"status": comparison}
         if "/reviews" in path:
             return list(reviews)
         if path.endswith("/issues/7"):
@@ -58,7 +76,7 @@ def github(pulls=(PULL,), opened="claude", reviews=(CODEX,), comments=(VIG,), tr
         if "/issues/" in path:
             return list(comments)
         if "/git/commits/" in path:
-            return {"message": message if message is not None else "AI-Agent: " + ("claude" if opened == "claude" else "codex"), "tree": {"sha": trees[0] if HEAD in path else trees[1]}}
+            return {"parents": [{"sha": BASE}, {"sha": HEAD}], "tree": {"sha": trees[0] if HEAD in path else trees[1]}}
         raise AssertionError(path)
     cleared.gh = gh
     cleared.unedited_review = lambda r: r.get("lastEditedAt") is None
@@ -101,10 +119,37 @@ held("missing evidence of legacy authorship", message="")
 held("unknown final Codex authorship", **built_by_codex(CLAUDE, RELEASE), message="")
 held("Codex opener, Claude final author", **built_by_codex(CLAUDE, RELEASE), message="AI-Agent: claude")
 held("Claude opener, Codex final author", message="AI-Agent: codex")
+held("contradictory earlier writer block", message="AI-Agent: codex\n\nCo-Authored-By: Claude")
 held("mixed final authors", message="AI-Agent: claude\nCo-Authored-By: Codex")
-for body in ("**HANDOFF TO CODEX: you're the only writer on this branch from here.**",
-             "**CODEX: the branch is yours.**", "Handoff. Codex builds from here."):
-    held("same-PR handoff", comments=[comment(body, "08:00:00", "claude"), VIG])
+for note in ("Codex builder handoff for independent review", "docs/HANDOFF.md", "artifact handoff"):
+    check("ordinary note " + note, why(**built_by_codex(CLAUDE, RELEASE, comment(note, "12:00:00"))), "")
+    check("ordinary note on Claude build", why(comments=[VIG, comment(note, "12:00:00")]), "")
+first = commit(OLD, "AI-Agent: claude", "claude")
+last = commit(HEAD, "AI-Agent: claude", "claude")
+for middle in ("AI-Agent: codex", "", "AI-Agent: unknown", "Co-Authored-By: somebody"):
+    held("other or unknown writer in middle", commits=[first, commit("d"*40, middle), last])
+held("identity contradicts trailer", commits=[commit(HEAD, "AI-Agent: codex", "claude")], **built_by_codex(CLAUDE, RELEASE))
+held("same-PR adoption", commits=[first, commit(HEAD, "AI-Agent: codex")],
+     comments=[comment("**HANDOFF TO CODEX**", "08:00:00", "claude"), VIG])
+held("incomplete commit list", count=2)
+held("over API cap", count=251)
+held("wrong final commit", commits=[first])
+held("duplicate commit", commits=[last, last])
+merge = commit(HEAD, "Merge branch 'main' into test", "web-flow")
+merge["commit"]["verification"] = {"verified": True}
+merge["parents"] = [{"sha": OLD}, {"sha": BASE}]
+check("verified GitHub main update", why(commits=[first, merge]), "")
+older = {**merge, "parents": [{"sha": OLD}, {"sha": "f"*40}]}
+check("earlier main update", why(commits=[first, older], comparison="ahead"), "")
+held("other branch masquerading as main", commits=[first, older])
+held("unverified merge", commits=[first, {**merge, "commit": {"message": merge["commit"]["message"]}}])
+held("unknown merge writer", commits=[first, {**merge, "committer": {"login": "unknown"}}])
+held("missing merge timestamp", pulls=[{k:v for k,v in PULL.items() if k != "merged_at"}])
+for at in ("oops", "2027-02-30T16:00:00Z", "2027-1-1T15:00:00Z", "2027-01-01T09:00:00Z",
+           "2027-01-01T10:00:00Z", "2027-01-01T10:59:59Z", "2027-01-01T11:00:00Z"):
+    held("invalid merge or late receipts " + at, pulls=[{**PULL, "merged_at": at}])
+    held("late comment route " + at, pulls=[{**PULL, "merged_at": at}], **built_by_codex(CLAUDE, RELEASE))
+check("both strictly premerge", why(pulls=[{**PULL, "merged_at": "2027-01-01T11:00:01Z"}]), "")
 held("missing formal review", reviews=())
 held("wrong review commit", reviews=[{**CODEX, "commit_id": OLD}])
 held("edited formal review", reviews=[{**CODEX, "lastEditedAt": "changed"}])
@@ -143,7 +188,14 @@ for word in ("HOLD", "FAIL", "PARTIAL", "NOT PASS", "PASSING"):
     held("later Codex "+word, reviews=[CODEX, review(f"FRESH-EYES REVIEW: {word} {HEAD}", "12:00:00")])
     held("later Vig "+word, comments=[VIG, comment(f"Vig RELEASE {word} {HEAD}, review 555", "12:00:00")])
     held("later Vig after Claude "+word, **built_by_codex(CLAUDE, RELEASE, comment(f"Vig RELEASE {word} {HEAD}, review 678", "12:00:00")))
-held("negative after positive header", reviews=[{**CODEX, "body": CODEX["body"]+"\nFINAL FRESH-EYES GATE: HOLD"}])
+note = "\nNo physical phone. That part stays PARTIAL. Prior HOLD and FAIL resolved."
+check("notes do not reverse formal receipt", why(reviews=[{**CODEX, "body": CODEX["body"]+note}],
+      comments=[{**VIG, "body": VIG["body"]+note}]), "")
+check("notes do not reverse Claude receipt", why(**built_by_codex({**CLAUDE, "body": CLAUDE["body"]+note}, RELEASE)), "")
+check("later discussion is not a verdict", why(**built_by_codex(CLAUDE, RELEASE,
+      comment("Claude posted a REVIEW earlier", "12:00:00", "claude"),
+      comment("Vig explained the earlier HOLD", "13:00:00"))), "")
+held("separate negative formal verdict", reviews=[CODEX, review("FINAL FRESH-EYES GATE: HOLD", "12:00:00")])
 held("quoted Claude", **built_by_codex(changed(CLAUDE, "Claude", "> Claude"), RELEASE))
 held("prefixed release", comments=[changed(VIG, "Vig", "Ignore Vig")])
 held("newer review", reviews=[CODEX, review(CODEX["body"], "10:30:00", number=777)])

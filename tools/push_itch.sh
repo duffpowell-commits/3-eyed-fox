@@ -18,12 +18,19 @@ if [ "$rule" = clean ] && ! grep -q '^apk: .*, release$' "$dir/receipt.txt"; the
   list="html5:web"
   echo "android: left alone. Build $want's phone app is a debug (test) build, and this page only takes clean ones."
 fi
-live() { # channel: the version itch shows players, "none" for a channel they can't see, or "unknown"
-  curl -sS --retry 3 "https://api.itch.io/wharf/latest?target=$target&channel_name=$1" |
-    jq -r '.latest // (if .errors == ["invalid channel"] then "none" else "unknown" end)' 2>/dev/null || echo unknown
+live() {
+  response=$(curl -fsS --retry 3 "https://api.itch.io/wharf/latest?target=$target&channel_name=$1") || return 1
+  printf '%s\n' "$response" | jq -esr '
+    select(length == 1) | .[0] | select(type == "object")
+    | if .errors == ["invalid channel"] and (has("latest") | not) then "none"
+      elif (has("errors") | not) then
+        .latest | strings | select(test("^0[.]1[.](0|[1-9][0-9]*)\\z"))
+      else empty end' 2>/dev/null
 }
 # Butler 15.32.0 emits a result event even for a missing channel. Never
 # confuse a failed command, a pending build or a partial response with [].
+# channelToJSON omits pending for nil in this version. Explicit null is
+# not a representation produced by that encoder. See docs/UPDATES.md.
 hidden() {
   status=$(butler status "$target:$1" --json 2>/dev/null) || return 1
   printf '%s\n' "$status" | jq -esr --arg target "$target" --arg channel "$1" '
@@ -42,7 +49,7 @@ hidden_has() {
   [ "$observed" = "$want" ]
 }
 look() { # channel: sets have, and stops unless uploading there is safe
-  have=$(live "$1")
+  have=$(live "$1") || stop "can't tell what itch has on $1.${done:-$clean}"
   case "$have" in
     none) # never put an older build over a newer one that still waits to be shown
       held=$(hidden "$1") || stop "cannot verify hidden $1 status.${done:-$clean}"

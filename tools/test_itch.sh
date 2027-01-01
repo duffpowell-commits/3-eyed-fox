@@ -17,6 +17,7 @@ cat > "$T/bin/curl" <<'F'
 for u; do :; done
 c=${u##*channel_name=}
 [ ! -e "$T/down" ] || exit 7
+if [ -e "$T/curl_$c" ]; then cat "$T/curl_$c"; exit "${CURL_RC:-0}"; fi
 # flip: what itch says from the third question on, after both channels were looked at once
 echo >> "$T/asked"; if [ -e "$T/flip" ] && [ "$(wc -l < "$T/asked")" -gt 2 ]; then cat "$T/flip"; exit; fi
 if [ -e "$T/$c" ]; then echo "{\"latest\":\"$(cat "$T/$c")\"}"; else echo '{"errors":["invalid channel"]}'; fi
@@ -42,8 +43,27 @@ if [ -n "${6:-}" ]; then echo "$5" > "$T/hidden_$c"; else echo "$5" > "$T/$c"; f
 F
 chmod +x "$T/bin/curl" "$T/bin/butler"
 push() { PATH="$T/bin:$PATH" WAIT=0 TRIES=2 "$here/push_itch.sh" "${1:-pirate-rpg}" "$T/b"; }
-state() { rm -f "$T/html5" "$T/android" "$T/log" "$T/down" "$T"/fail_* "$T/asked" "$T/flip" "$T/blind" "$T/rot" "$T"/hidden_* "$T"/status_* "$T/error"; rm -rf "$T"/held_*; cp -r "$T/b/web" "$T/held_html5"; cp -r "$T/b/android" "$T/held_android"; [ -z "$1" ] || echo "$1" > "$T/html5"; [ -z "$2" ] || echo "$2" > "$T/android"; }
+state() { rm -f "$T/html5" "$T/android" "$T/log" "$T/down" "$T"/fail_* "$T/asked" "$T/flip" "$T/blind" "$T/rot" "$T"/hidden_* "$T"/status_* "$T"/curl_* "$T/error"; rm -rf "$T"/held_*; cp -r "$T/b/web" "$T/held_html5"; cp -r "$T/b/android" "$T/held_android"; [ -z "$1" ] || echo "$1" > "$T/html5"; [ -z "$2" ] || echo "$2" > "$T/android"; }
 log() { [ -e "$T/log" ] && cat "$T/log" || echo "no pushes"; }
+for reply in '{"errors":["invalid channel"]}' '{"latest":"0.1.70"}'; do
+  state 0.1.70 ""; echo "$reply" > "$T/curl_android"
+  is "failed curl with plausible reply $reply" "can't tell" 1 env PATH="$T/bin:$PATH" CURL_RC=7 "$here/push_itch.sh" pirate-rpg "$T/b"
+  is "  no pushes to either channel" "no pushes" 0 log
+done
+for reply in '{"latest":"none"}' '{"errors":["invalid channel"],"latest":"0.1.70"}' '{"latest":"0.1.70"} {}' '{"latest":null}' '{"latest":"0.1.70x"}'; do
+  state 0.1.70 ""; echo "$reply" > "$T/curl_android"
+  is "invalid public channel reply" "can't tell" 1 push
+  is "  no mutation" "no pushes" 0 log
+done
+state "" 0.1.75; echo 0.1.75 > "$T/hidden_html5"
+is "completed hidden head with pending absent" "WAITING" 3 push
+is "  no replacement" "no pushes" 0 log
+for pending in 'null' '{"state":"processing","userVersion":"0.1.99"}'; do
+  state 0.1.70 ""
+  printf '{"type":"result","value":{"target":"3-eyedfox/pirate-rpg","channels":[{"name":"android","head":{"state":"completed","userVersion":"0.1.70"},"pending":%s}]}}\n' "$pending" > "$T/status_android"
+  is "unexpected pending value $pending" "cannot verify hidden android" 1 push
+  is "  neither channel updated" "no pushes" 0 log
+done
 empty='{"type":"result","value":{"target":"3-eyedfox/pirate-rpg","channels":[]}}'
 for data in '' 'oops 0.1.70' '{}' '{"type":"error"}' '{"type":"result","value":{"target":"wrong","channels":[]}}' \
     '{"type":"result","value":{"target":"3-eyedfox/pirate-rpg"}}' '{"type":"result","value":{"target":"3-eyedfox/pirate-rpg","channels":[{"name":"android","pending":{}}]}}'; do
