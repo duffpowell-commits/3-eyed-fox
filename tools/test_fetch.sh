@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests for fetch_build.sh: a real finished build of Lethemoor, with one thing made wrong at a time.
+# Tests for fetch_build.sh: a real finished build of The Devil You Owe, with one thing made wrong at a time.
 # It only reads from GitHub. Usage: tools/test_fetch.sh      Needs what fetch_build.sh needs. Last line: FETCH TESTS PASS
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -41,12 +41,12 @@ case "$d" in */web) ;; *) exit ;; esac
 [ -z "${CUT:-}" ] || echo x > "$d/$CUT"
 F
 chmod +x "$T"/bin/*
-run=51701647326 # Lethemoor's build 280, from Dec 25, 2026. Its files are kept until Mar 25, 2027: then put a newer run and build here.
-fetch() { rm -rf "$T/out"; env PATH="$T/bin:$PATH" "$@" "$here/fetch_build.sh" lethemoor "${RUN:-$run}" "$T/out"; }
-is "real build" "build: 280" 0 fetch A=1
-is "  names its source" "source: lethemoor c263839" 0 cat "$T/out/receipt.txt"
+run=53016268589 # The Devil You Owe's build 218, from Dec 31, 2026. Its files are kept until Mar 31, 2027: then put a newer run and build here.
+fetch() { rm -rf "$T/out"; env PATH="$T/bin:$PATH" "$@" "$here/fetch_build.sh" the-devil-you-owe "${RUN:-$run}" "$T/out"; }
+is "real build" "build: 218" 0 fetch A=1
+is "  names its source" "source: hunter 0bfb3ff" 0 cat "$T/out/receipt.txt"
 is "a game that isn't listed" "no complete line in games.txt" 1 "$here/fetch_build.sh" duff-quest $run "$T/no"
-is "a run id that isn't a number" "has to be a number" 1 "$here/fetch_build.sh" lethemoor 1/../2 "$T/no"
+is "a run id that isn't a number" "has to be a number" 1 "$here/fetch_build.sh" the-devil-you-owe 1/../2 "$T/no"
 on="ON=actions/runs/$run"
 is "a red build" "didn't finish green" 1 fetch "$on" EDIT='if .conclusion then .conclusion = "failure" else . end'
 is "a build that is still going" "didn't finish green" 1 fetch "$on" EDIT='if .status then .status = "in_progress" else . end'
@@ -54,20 +54,20 @@ is "a pull request's build" "isn't a push to main" 1 fetch "$on" EDIT='if .event
 is "another branch's build" "isn't a push to main" 1 fetch "$on" EDIT='if .head_branch then .head_branch = "x" else . end'
 is "a fork's build" "isn't a push to main" 1 fetch "$on" EDIT='if .head_repository then .head_repository.full_name = "x/y" else . end'
 is "another workflow" "isn't its build" 1 fetch "$on" EDIT='if .path then .path = ".github/workflows/other.yml" else . end'
-is "a commit that left main" "isn't on lethemoor's main" 1 fetch ON=/compare/ EDIT='.status = "diverged"'
+is "a commit that left main" "isn't on hunter's main" 1 fetch ON=/compare/ EDIT='.status = "diverged"'
 is "a build review didn't clear" "has no review verdict" 1 fetch ON=/reviews EDIT='[]'
 is "a build pushed straight to main" "isn't the merge of a pull request" 1 fetch ON=/pulls EDIT='if type == "array" and (.[0].merged_at // null) then [] else . end'
-is "no web files" "doesn't have one lethemoor-web artifact" 1 fetch ON=/artifacts EDIT='.artifacts |= map(select(.name != "lethemoor-web"))'
-is "files that expired" "doesn't have one lethemoor-web artifact" 1 fetch ON=/artifacts EDIT='.artifacts[].expired = true'
+is "no web files" "doesn't have one web artifact" 1 fetch ON=/artifacts EDIT='.artifacts |= map(select(.name != "web"))'
+is "files that expired" "doesn't have one web artifact" 1 fetch ON=/artifacts EDIT='.artifacts[].expired = true'
 is "a changed download" "doesn't match the digest" 1 fetch SPOIL=1
 is "signature fails but prints its key" "signature doesn't verify" 1 fetch SIGNRC=1
-is "app id that only looks alike" "the APK is not com.duffpowell.lethemoor" 1 fetch AAPT='s/com.duffpowell/comXduffpowell/'
-is "another APK version" "the APK is not com.duffpowell.lethemoor" 1 fetch AAPT="s/versionCode='[0-9]*'/versionCode='1'/"
+is "app id that only looks alike" "the APK is not com.duffpowell.hunter" 1 fetch AAPT='s/com.duffpowell/comXduffpowell/'
+is "another APK version" "the APK is not com.duffpowell.hunter" 1 fetch AAPT="s/versionCode='[0-9]*'/versionCode='1'/"
 is "another signing key" "signed with another key" 1 fetch SIGN="s/SHA-256 digest: .*/SHA-256 digest: 00/"
 is "a second signer" "signed with another key" 1 fetch SIGN="\$ a Signer #2 certificate SHA-256 digest: 00"
-for f in lethemoor-c263839.pck lethemoor-c263839.wasm lethemoor-c263839.js; do is "web build without $f" "web build's $f is missing" 1 fetch LOSE=$f; done
+for f in index.pck index.wasm index.js; do is "web build without $f" "web build's $f is missing" 1 fetch LOSE=$f; done
 is "web build without its page" "index.html is missing" 1 fetch LOSE=index.html
-is "web build cut short" "lethemoor-c263839.pck is missing or not" 1 fetch CUT=lethemoor-c263839.pck
+is "web build cut short" "index.pck is missing or not" 1 fetch CUT=index.pck
 
 [ "$fails" = 0 ] || { echo "$fails FETCH TESTS FAILED"; exit 1; }
 echo "FETCH TESTS PASS"

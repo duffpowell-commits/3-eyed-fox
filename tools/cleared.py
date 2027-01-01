@@ -5,12 +5,16 @@ Usage: tools/cleared.py <page in games.txt> <run id>      Needs gh (GH_TOKEN). P
 A green main run is cleared when:
 1. its commit is the merge of a pull request, so nothing pushed straight to main gets through,
 2. the last FRESH-EYES verdict in a review on that pull request's exact final commit is PASS,
-3. Vig's last verdict that names that same full commit is PASS.
+3. Vig's last verdict that names that same full commit is PASS,
+4. the code that was merged is exactly the code that was reviewed. A branch that was behind main has to take main in first.
+Only verdicts posted from the studio's own GitHub account count, so nobody from outside can clear or block a build. All of the studio's
+reviewers post from that one account, so this can't tell them apart: it trusts the same words every merge already goes by.
 Both are read from the pull request itself. A missing or later HOLD, FAIL or PARTIAL stops it, and a new PASS clears it again.
 """
 import json, re, subprocess, sys
 from pathlib import Path
 
+STUDIO = "duffpowell-commits"
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -70,8 +74,9 @@ def cleared(repo, source):
     if len(pulls) != 1:
         return None, f"commit {source[:7]} isn't the merge of a pull request"
     number, head = pulls[0]["number"], pulls[0]["head"]["sha"]
-    reviews = every(f"{api}/pulls/{number}/reviews")
-    notes = [(c["body"], c["created_at"], c["html_url"]) for c in every(f"{api}/issues/{number}/comments")]
+    ours = lambda rows: [r for r in rows if r["user"] and r["user"]["login"] == STUDIO]
+    reviews = ours(every(f"{api}/pulls/{number}/reviews"))
+    notes = [(c["body"], c["created_at"], c["html_url"]) for c in ours(every(f"{api}/issues/{number}/comments"))]
     notes += [(r["body"], r["submitted_at"], r["html_url"]) for r in reviews]
     lines = [f"pull request: #{number} at {head}"]
     for who, last in (("review", fresh_eyes(reviews, head)), ("Vig", vig(notes, head))):
@@ -80,8 +85,10 @@ def cleared(repo, source):
         if last[0] != "PASS":
             return None, f"the last {who} verdict on #{number} at {head[:7]} is {last[0]}"
         lines.append(f"{who}: PASS {last[1]}")
-    same = gh(f"{api}/git/commits/{head}")["tree"]["sha"] == gh(f"{api}/git/commits/{source}")["tree"]["sha"]
-    lines.append("merged code: " + ("exactly the reviewed code" if same else "the reviewed code on top of a newer main"))
+    tree = gh(f"{api}/git/commits/{head}")["tree"]["sha"]
+    if gh(f"{api}/git/commits/{source}")["tree"]["sha"] != tree:
+        return None, f"#{number} was merged onto a newer main, so the merged code isn't exactly what was reviewed"
+    lines.append(f"merged code: exactly the reviewed code, tree {tree}")
     return lines, ""
 
 

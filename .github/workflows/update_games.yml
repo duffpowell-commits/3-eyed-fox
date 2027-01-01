@@ -14,7 +14,7 @@ concurrency:
   group: update-games
 jobs:
   find:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.context == 'build ready')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.context == 'build ready' && github.event.state == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -36,6 +36,7 @@ state() { rm -f "$T/html5" "$T/android" "$T/log" "$T/down" "$T"/fail_* "$T/asked
 log() { [ -e "$T/log" ] && cat "$T/log" || echo "no pushes"; }
 state "" "";           is "first upload waits hidden" "WAITING: still hidden on itch: html5 android" 3 push; is "  and passes --hidden" "html5 0.1.75 --hidden" 0 log
 rm "$T/log";           is "  a repeat still waits" "WAITING" 3 push; is "  and pushes nothing" "no pushes" 0 log
+echo 0.1.80 > "$T/hidden_html5"; is "  a newer hidden build is never replaced by an older one" "a newer html5 build, 0.1.80, waits hidden" 1 push; echo 0.1.75 > "$T/hidden_html5"
 echo 0.1.75 | tee "$T/html5" > "$T/android"; is "  until it is shown" "android: already 0.1.75" 0 push
 state "" 0.1.70;       is "one channel new, one known" "WAITING: still hidden on itch: html5." 3 push; is "  the known one is updated" 0.1.75 0 cat "$T/android"
 state "" 0.1.70;       is "  and says which is which" "result html5: hidden" 3 push

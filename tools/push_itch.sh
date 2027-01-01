@@ -22,11 +22,14 @@ live() { # channel: the version itch shows players, "none" for a channel they ca
   curl -sS --retry 3 "https://api.itch.io/wharf/latest?target=$target&channel_name=$1" |
     jq -r '.latest // (if .errors == ["invalid channel"] then "none" else "unknown" end)' 2>/dev/null || echo unknown
 }
-hidden_has() { butler status "$target:$1" 2>/dev/null | grep -qwF "$want"; } # only the account that owns a hidden file can see it
+hidden() { butler status "$target:$1" 2>/dev/null | grep -oE '0\.1\.[0-9]+' | sort -t. -k3 -n | tail -1; } # the version of a hidden file, which only its owner can see
+hidden_has() { [ "$(hidden "$1")" = "$want" ]; }
 look() { # channel: sets have, and stops unless uploading there is safe
   have=$(live "$1")
   case "$have" in
-    none) ;;
+    none) # never put an older build over a newer one that still waits to be shown
+      held=$(hidden "$1")
+      [ -z "$held" ] || [ "${held##*.}" -le "${want##*.}" ] || stop "a newer $1 build, $held, waits hidden on itch.${done:-$clean}" ;;
     0.1.*[!0-9]* | 0.1.) stop "can't read the version itch has on $1 ($have).${done:-$clean}" ;;
     0.1.*) [ "${have##*.}" -le "${want##*.}" ] || stop "itch already has $have on $1, newer than $want.${done:-$clean}" ;;
     *) stop "can't tell what itch has on $1.${done:-$clean}" ;;

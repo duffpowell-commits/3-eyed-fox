@@ -4,7 +4,7 @@
 
 It starts the moment a game's repo signals that its main build finished green. There is no timer.
 
-1. It looks at every listed game for the newest green main build that is **cleared** and not up yet. Cleared means the studio's own steps passed before the merge, read from the pull request itself: the last `FRESH-EYES` verdict in a review on the exact final commit is PASS, and so is Vig's last verdict that names that commit in full. Nobody is asked again. A push straight to main, or a merge without those, never goes up.
+1. It looks at every listed game for the newest green main build that is **cleared** and not up yet. Cleared means the studio's own steps passed before the merge, read from the pull request itself: the last `FRESH-EYES` verdict in a review on the exact final commit is PASS, and so is Vig's last verdict that names that commit in full. Both have to be posted from the studio's own account, and the merged code has to be exactly the reviewed code. Nobody is asked again. A push straight to main, or a merge without those, never goes up.
 2. It takes that exact run's own files. GitHub never changes those and keeps their digest. It checks the source commit, the phone app's package, version and signing key, and that the web build is whole. Then it starts the game in a browser.
 3. If all of that passes, the build goes to 3idfoxstudios.com (when the site has a playable copy) and to the game's existing itch.io page. Both are downloaded again and compared file by file.
 4. If anything fails, the last good build stays up, and an issue called **Update stopped: (game)** says why. The next good run closes it.
@@ -18,6 +18,7 @@ The key for that is `SITE_HOOK_TOKEN` in the game repo's Actions secrets: a fine
 ## Verdicts have to be written so this can read them
 - Review: a pull request review on the final commit with `FRESH-EYES REVIEW: PASS`.
 - Vig: a comment or review whose first line starts with "Vig" and has PASS, and that gives the full 40-character commit.
+- Take the newest main into the branch before the final review. A merge onto a newer main isn't what was reviewed, so it doesn't go up.
 - HOLD, FAIL or PARTIAL in the same place counts against it. The last one wins.
 
 ## What it doesn't do

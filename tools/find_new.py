@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Finds the builds that should go up now. Usage: tools/find_new.py all|<page in games.txt>      Needs gh and GITHUB_REPOSITORY.
 
-For each game it goes back through the green main runs of its build.yml, newest first, and stops at the first one that is up already or that
-the studio's own review and play have cleared (tools/cleared.py). A build that isn't cleared never goes up, and is named on stderr.
+For each game it takes the newest green main run of its build.yml and no older one. It goes up when it isn't up already and the studio's own
+review and play have cleared it (tools/cleared.py). A build that isn't cleared never goes up, and is named on stderr.
 A build that is up left an artifact named done-<page>-<build> on a main run of this repo.
 Prints {"new": [{"page", "run", "build", "site"}], "held": [{"page", "build", "why"}]} as one JSON line.
 """
@@ -20,16 +20,14 @@ def look(page):
     runs = cleared.gh(f"duffpowell-commits/{repo}/actions/workflows/build.yml/runs?branch=main&event=push&status=success&per_page=20")["workflow_runs"]
     if not runs:
         return None, {"page": page, "build": 0, "why": "there is no green main build"}
-    held = None
-    for run in sorted(runs, key=lambda r: -r["run_number"]):
-        build = run["run_number"]
-        if is_up(page, build):
-            return None, held
-        lines, why = cleared.cleared(repo, run["head_sha"])
-        if lines:
-            return {"page": page, "run": run["id"], "build": build, "site": site}, held
-        held = held or {"page": page, "build": build, "why": why}
-    return None, held
+    run = max(runs, key=lambda r: r["run_number"])
+    build = run["run_number"]
+    if is_up(page, build):
+        return None, None
+    lines, why = cleared.cleared(repo, run["head_sha"])
+    if not lines:
+        return None, {"page": page, "build": build, "why": why}
+    return {"page": page, "run": run["id"], "build": build, "site": site}, None
 
 
 def main(which):

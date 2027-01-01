@@ -14,11 +14,11 @@ def check(name, got, want):
 
 
 def review(body, at, commit=HEAD, state="COMMENTED"):
-    return {"body": body, "submitted_at": f"2027-01-01T{at}Z", "commit_id": commit, "state": state, "html_url": "r" + at}
+    return {"body": body, "submitted_at": f"2027-01-01T{at}Z", "commit_id": commit, "state": state, "html_url": "r" + at, "user": {"login": "duffpowell-commits"}}
 
 
 def comment(body, at):
-    return {"body": body, "created_at": f"2027-01-01T{at}Z", "html_url": "c" + at}
+    return {"body": body, "created_at": f"2027-01-01T{at}Z", "html_url": "c" + at, "user": {"login": "duffpowell-commits"}}
 
 
 CODEX = review("FRESH-EYES REVIEW: PASS aaaaaaa\n\nAll good.", "10:00:00")
@@ -69,8 +69,11 @@ check("Vig names the commit only in short", why(comments=[comment("Vig PASS aaaa
 check("somebody else writes about Vig", why(comments=[comment(f"Waiting for Vig's PASS at {HEAD}", "11:00:00")]), "#7 has no Vig verdict on its final commit aaaaaaa")
 check("Vig's hold after a pass", why(comments=[VIG, comment(f"**Vig scoped HOLD — exact {HEAD}.** Real progress, a PASS is near.", "12:00:00")]), "the last Vig verdict on #7 at aaaaaaa is HOLD")
 check("Vig's verdict in a review", why(comments=(), reviews=[CODEX, review(VIG["body"], "11:00:00")]), "")
-github(trees=("t", "u"))
-check("merged onto a newer main is said", cleared.cleared("x", MERGE)[0][-1], "merged code: the reviewed code on top of a newer main")
+STRANGER = {"user": {"login": "somebody"}}
+check("a stranger's review", why(reviews=[{**CODEX, **STRANGER}]), "#7 has no review verdict on its final commit aaaaaaa")
+check("a stranger's play verdict", why(comments=[{**VIG, **STRANGER}]), "#7 has no Vig verdict on its final commit aaaaaaa")
+check("a stranger can't block a build either", why(reviews=[CODEX, {**review("FRESH-EYES REVIEW: FAIL", "13:00:00"), **STRANGER}]), "")
+check("merged onto a newer main", why(trees=("t", "u")), "#7 was merged onto a newer main, so the merged code isn't exactly what was reviewed")
 
 os.environ["GITHUB_REPOSITORY"] = "x/y"
 
@@ -86,8 +89,7 @@ def found(**kw):
 
 OK, DIRECT = MERGE, "d" * 40
 check("the newest cleared build goes up", found(runs=[(5, OK), (6, OK)]), ([6], []))
-check("a newer build pushed straight to main is held, the cleared one goes up", found(runs=[(6, DIRECT), (5, OK)]), ([5], [6]))
-check("  and stays held when the cleared one is up", found(runs=[(6, DIRECT), (5, OK)], up=[(5, False, "main")]), ([], [6]))
+check("a newer build pushed straight to main is held, and no older one goes up instead", found(runs=[(6, DIRECT), (5, OK)]), ([], [6]))
 check("a build that is up", found(runs=[(6, OK), (5, OK)], up=[(6, False, "main")]), ([], []))
 check("a pull request can't say a build is up", found(runs=[(6, OK)], up=[(6, False, "x")]), ([6], []))
 check("a note that expired", found(runs=[(6, OK)], up=[(6, True, "main")]), ([6], []))
