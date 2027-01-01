@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Reads the approvals a build already has. Nobody is asked anything: the studio's review and play happen before a merge.
+
+Usage: tools/cleared.py <page in games.txt> <run id>      Needs gh (GH_TOKEN). Prints the receipt, or STOP and why.
+A green main run is cleared when:
+1. its commit is the merge of a pull request, so nothing pushed straight to main gets through,
+2. the last FRESH-EYES verdict in a review on that pull request's exact final commit is PASS,
+3. Vig's last verdict that names that same full commit is PASS.
+Both are read from the pull request itself. A missing or later HOLD, FAIL or PARTIAL stops it, and a new PASS clears it again.
+"""
+import json, re, subprocess, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def gh(path):
+    out = subprocess.run(["gh", "api", f"repos/{path}"], check=True, stdout=subprocess.PIPE).stdout
+    return json.loads(out)
+
+
+def every(path):
+    """All pages of a list."""
+    rows, n = [], 1
+    while True:
+        page = gh(f"{path}{'&' if '?' in path else '?'}per_page=100&page={n}")
+        rows += page
+        if len(page) < 100:
+            return rows
+        n += 1
+
+
+def column(page, number):
+    for line in (ROOT / "games.txt").read_text().splitlines():
+        cells = [c.strip() for c in line.split("|")]
+        if line[:1] != "#" and cells[0] == page:
+            if len(cells) != 7 or not all(cells):
+                break
+            return cells[number]
+    sys.exit(f"STOP: {page} has no complete line in games.txt")
+
+
+def fresh_eyes(reviews, head):
+    """The last verdict of a review on this exact commit: PASS, something else, or None."""
+    last = None
+    for r in sorted(reviews, key=lambda r: r["submitted_at"] or ""):
+        found = re.findall(r"FRESH-EYES(?:[ \w]*:)?[ *]*(PASS|FAIL|HOLD|PARTIAL)", r["body"] or "")
+        if r["commit_id"] == head and found and r["state"] != "DISMISSED":
+            bad = [f for f in found if f != "PASS"]
+            last = (bad[0] if bad else "PASS", r["html_url"])
+    return last
+
+
+def vig(notes, head):
+    """Vig's last verdict that names this exact commit in full. The verdict is in the first line."""
+    last = None
+    for body, when, url in sorted(notes, key=lambda n: n[1] or ""):
+        first = (body or "").strip().split("\n")[0]
+        first = re.split(r"(?<=[a-z0-9*)])\. ", first)[0]
+        if re.match(r"\W*Vig\b", first) and head in body and (found := re.findall(r"\b(PASS|FAIL|HOLD|PARTIAL)\b", first)):
+            bad = [f for f in found if f != "PASS"]
+            last = (bad[0] if bad else "PASS", url)
+    return last
+
+
+def cleared(repo, source):
+    """(receipt lines, "") or (None, why not)"""
+    api = f"duffpowell-commits/{repo}"
+    pulls = [p for p in gh(f"{api}/commits/{source}/pulls") if p["merged_at"] and p["merge_commit_sha"] == source and p["base"]["ref"] == "main"]
+    if len(pulls) != 1:
+        return None, f"commit {source[:7]} isn't the merge of a pull request"
+    number, head = pulls[0]["number"], pulls[0]["head"]["sha"]
+    reviews = every(f"{api}/pulls/{number}/reviews")
+    notes = [(c["body"], c["created_at"], c["html_url"]) for c in every(f"{api}/issues/{number}/comments")]
+    notes += [(r["body"], r["submitted_at"], r["html_url"]) for r in reviews]
+    lines = [f"pull request: #{number} at {head}"]
+    for who, last in (("review", fresh_eyes(reviews, head)), ("Vig", vig(notes, head))):
+        if last is None:
+            return None, f"#{number} has no {who} verdict on its final commit {head[:7]}"
+        if last[0] != "PASS":
+            return None, f"the last {who} verdict on #{number} at {head[:7]} is {last[0]}"
+        lines.append(f"{who}: PASS {last[1]}")
+    same = gh(f"{api}/git/commits/{head}")["tree"]["sha"] == gh(f"{api}/git/commits/{source}")["tree"]["sha"]
+    lines.append("merged code: " + ("exactly the reviewed code" if same else "the reviewed code on top of a newer main"))
+    return lines, ""
+
+
+if __name__ == "__main__":
+    repo = column(sys.argv[1], 1)
+    lines, why = cleared(repo, gh(f"duffpowell-commits/{repo}/actions/runs/{int(sys.argv[2])}")["head_sha"])
+    if why:
+        sys.exit(f"STOP: {why}")
+    print("\n".join(lines))

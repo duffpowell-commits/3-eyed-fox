@@ -4,7 +4,8 @@
 #   app id   the package the phone app must be
 #   web      the name of the run artifact with the web build
 #   phone    the name of the run artifact with the phone app
-#   android  any = the phone app goes up as built. clean = only a release export does (Duff, Jan 1, 2027: "clean only")
+#   android  clean = only a release export goes up (Duff, Jan 1, 2027, 1:21 AM: "clean only"). any = it goes up as built: Lethemoor's page
+#            has a test build up now, and Duff said at 1:15 AM that those are fine too
 #   site     its folder under 3idfoxstudios.com/play/, or - when the site only links to itch
 # Not here on purpose: Rush (its own build uploads to itch) and Duff Quest (Duff turned that off on Dec 24, 2026).
 # Not here yet: No One Owns Tomorrow, Wash Rinse Regret (its page is duff-quest) and Total Foxup, until their builds keep a release web build as a run artifact.

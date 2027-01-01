@@ -27,7 +27,7 @@ permissions:
   pages: write
   id-token: write
 jobs:
-  deploy:
+  publish: # tools/go_back.sh looks for this name
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30

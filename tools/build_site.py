@@ -118,7 +118,9 @@ def build(new, first):
         print(f"{page}: build {now[page]['build']} ({now[page]['source'][:7]}), "
               f"{'new' if page in new else 'as it is live now' if was else 'from game.lock'}, digest {digest(now[page]['files'])}")
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
-    (OUT / "builds.json").write_text(json.dumps({"site": commit, "games": now}, indent=1) + "\n")
+    folders = tuple(f"play/{folder}/" for _, _, folder in listed)
+    pages = {n: h for n, h in hashes(OUT).items() if not n.startswith(folders)}
+    (OUT / "builds.json").write_text(json.dumps({"site": commit, "pages": pages, "games": now}, indent=1) + "\n")
     print(f"site commit: {commit}\nsite digest: {digest(hashes(OUT))}")
 
 
@@ -133,14 +135,19 @@ def check_live():
         time.sleep(WAIT)
     else:
         stop("the live site still doesn't show this publish")
+    record = json.loads(want)
     folders = {page: folder for page, _, folder in games()}
-    wrong = [f"play/{folders[page]}/{name}" for page, g in json.loads(want)["games"].items() for name, h in g["files"].items()
-             if hashlib.sha256(get(f"play/{folders[page]}/{name}") or b"").hexdigest() != h]
-    wrong += [p for p in ("index.html", "play/index.html") if get(p) != (OUT / p).read_bytes()]
+    files = dict(record["pages"])
+    for page, g in record["games"].items():
+        files |= {f"play/{folders[page]}/{name}": h for name, h in g["files"].items()}
+    if files != {n: h for n, h in hashes(OUT).items() if n != "builds.json"}:
+        stop("builds.json doesn't list exactly the files that were published")
+    wrong = [name for name, h in files.items() if hashlib.sha256(get(name) or b"").hexdigest() != h]
     if wrong:
         stop("the live site serves other files than were published: " + ", ".join(wrong))
-    for page, g in json.loads(want)["games"].items():
-        print(f"Live: {page} build {g['build']}, every file matches.")
+    print(f"Live: all {len(files)} files of the site match.")
+    for page, g in record["games"].items():
+        print(f"Live: {page} build {g['build']}.")
 
 
 if __name__ == "__main__":

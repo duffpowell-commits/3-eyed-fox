@@ -23,6 +23,9 @@ is '.status == "completed" and .conclusion == "success"' "$2" "didn't finish gre
 code=$(printf '%s\n' "$run" | jq -er .run_number) source=$(printf '%s\n' "$run" | jq -er .head_sha)
 case $(gh api "$api/compare/main...$source" --jq .status) in identical | behind) ;; *) stop "$source isn't on $repo's main" ;; esac
 
+# The studio's own review and play have to have passed for it. find_new.py looked already; this looks again.
+cleared=$("$here/cleared.py" "$1" "$2") || stop "build $code isn't cleared"
+
 mkdir -p "$out/android" "$out/web"
 get() { # artifact name, folder: download it, check it against GitHub's digest, unpack it
   one=$(gh api "$api/actions/runs/$2/artifacts?per_page=100" | jq -c --arg n "$1" '[.artifacts[] | select(.name == $n and (.expired | not))] | if length == 1 then .[0] else empty end')
@@ -64,18 +67,13 @@ while read -r size name; do
   [ -s "$out/web/${name%.*}.js" ] || stop "the web build's ${name%.*}.js is missing"
 done < "$out/sizes"
 
-# For the reader, not a gate: which pull request the build came from, and what its review status says.
-pr=$(gh api "$api/commits/$source/pulls" --jq '.[0] | select(.) | "\(.number) \(.head.sha)"' || true)
-review=none
-[ -z "$pr" ] || review=$(gh api "$api/commits/${pr#* }/status" --jq '[.statuses[] | select(.context == "fresh-eyes") | .state][0] // "none"' || echo unknown)
-
 echo "0.1.$code" > "$out/version"
 {
   echo "game: $1"
   echo "build: $code"
   echo "source: $repo $source"
   echo "made by: $(printf '%s\n' "$run" | jq -r .html_url)"
-  echo "merged from: ${pr:+#${pr% *}, fresh-eyes $review}"
+  printf '%s\n' "$cleared"
   echo "web digest: $(cd "$out/web" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)"
   echo "apk: $package, $flavor"
   echo "apk digest: $(sha256sum "$apk" | cut -d' ' -f1)"

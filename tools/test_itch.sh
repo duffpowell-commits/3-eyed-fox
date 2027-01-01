@@ -3,7 +3,7 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d); export T
-mkdir "$T/bin" "$T/b" "$T/b/web" "$T/b/android"; echo 0.1.75 > "$T/b/version"; echo "apk: x, release" > "$T/b/receipt.txt"
+mkdir "$T/bin" "$T/b" "$T/b/web" "$T/b/android"; echo web > "$T/b/web/index.html"; echo apk > "$T/b/android/a.apk"; echo 0.1.75 > "$T/b/version"; echo "apk: x, release" > "$T/b/receipt.txt"
 fails=0
 is() { # name, text that must be in the output, expected exit, command...
   name=$1 want=$2 code=$3; shift 3
@@ -23,31 +23,37 @@ if [ -e "$T/$c" ]; then echo "{\"latest\":\"$(cat "$T/$c")\"}"; else echo '{"err
 F
 cat > "$T/bin/butler" <<'F'
 #!/bin/sh
-if [ "$1" = status ]; then [ -e "$T/blind" ] || echo "| ${2##*:} | #1 | #2 | $(cat "$T/hidden") |"; exit; fi
+if [ "$1" = fetch ]; then cp -r "$T/held_${2##*:}" "$3"; [ ! -e "$T/rot" ] || echo x > "$3/rot"; exit; fi
+if [ "$1" = status ]; then f="$T/hidden_${2##*:}"; [ -e "$T/blind" ] || [ ! -e "$f" ] || echo "| ${2##*:} | #1 | #2 | $(cat "$f") |"; exit; fi
 c=${3##*:}
 [ ! -e "$T/fail_$c" ] || exit 1
-echo "$c $5 ${6:-}" >> "$T/log"
-if [ -n "${6:-}" ]; then echo "$5" > "$T/hidden"; else echo "$5" > "$T/$c"; fi
+echo "$c $5 ${6:-}" >> "$T/log"; rm -rf "$T/held_$c"; cp -r "$2" "$T/held_$c"
+if [ -n "${6:-}" ]; then echo "$5" > "$T/hidden_$c"; else echo "$5" > "$T/$c"; fi
 F
 chmod +x "$T/bin/curl" "$T/bin/butler"
 push() { PATH="$T/bin:$PATH" WAIT=0 TRIES=2 "$here/push_itch.sh" "${1:-pirate-rpg}" "$T/b"; }
-state() { rm -f "$T/html5" "$T/android" "$T/log" "$T/down" "$T"/fail_* "$T/asked" "$T/flip" "$T/blind" "$T/hidden"; [ -z "$1" ] || echo "$1" > "$T/html5"; [ -z "$2" ] || echo "$2" > "$T/android"; }
+state() { rm -f "$T/html5" "$T/android" "$T/log" "$T/down" "$T"/fail_* "$T/asked" "$T/flip" "$T/blind" "$T/rot" "$T"/hidden_*; rm -rf "$T"/held_*; cp -r "$T/b/web" "$T/held_html5"; cp -r "$T/b/android" "$T/held_android"; [ -z "$1" ] || echo "$1" > "$T/html5"; [ -z "$2" ] || echo "$2" > "$T/android"; }
 log() { [ -e "$T/log" ] && cat "$T/log" || echo "no pushes"; }
-state "" "";           is "first upload is hidden" "uploaded HIDDEN" 0 push; is "  and passes --hidden" "html5 0.1.75 --hidden" 0 log
-state 0.1.70 0.1.70;   is "update is read back" "android: itch now shows 0.1.75" 0 push
-state 0.1.70 0.1.70;   is "web goes up too" "html5: itch now shows 0.1.75" 0 push
+state "" "";           is "first upload waits hidden" "WAITING: still hidden on itch: html5 android" 3 push; is "  and passes --hidden" "html5 0.1.75 --hidden" 0 log
+rm "$T/log";           is "  a repeat still waits" "WAITING" 3 push; is "  and pushes nothing" "no pushes" 0 log
+echo 0.1.75 | tee "$T/html5" > "$T/android"; is "  until it is shown" "android: already 0.1.75" 0 push
+state "" 0.1.70;       is "one channel new, one known" "WAITING: still hidden on itch: html5." 3 push; is "  the known one is updated" 0.1.75 0 cat "$T/android"
+state 0.1.70 0.1.70;   is "update is read back" "android: itch has 0.1.75, every file matches" 0 push
+state 0.1.70 0.1.70;   is "web goes up too" "html5: itch has 0.1.75, every file matches" 0 push
 state 0.1.75 0.1.75;   is "same build is a no-op" "already 0.1.75" 0 push; is "  pushes nothing" "no pushes" 0 log
+state 0.1.75 0.1.75; echo x > "$T/held_html5/other"; is "same version, other files" "files aren't this build's" 1 push; is "  pushes nothing" "no pushes" 0 log
+state 0.1.70 0.1.70; : > "$T/rot"; is "upload that comes back wrong" "files aren't this build's" 1 push
 state 0.1.80 0.1.70;   is "older build is refused" "newer than 0.1.75" 1 push; is "  pushes nothing" "no pushes" 0 log
 state 0.1.70 0.1.80;   is "refused if only android is newer" "newer than 0.1.75" 1 push; is "  before web is touched" "no pushes" 0 log
 state 0.1.70 0.1.70; : > "$T/down";         is "itch unreachable" "Nothing was uploaded" 1 push; is "  pushes nothing" "no pushes" 0 log
 state 0.1.70 0.1.70; : > "$T/fail_android"; is "android fails after web" "Already uploaded in this run: html5" 1 push
-rm "$T/fail_android";                       is "  repeat finishes it" "android: itch now shows 0.1.75" 0 push; is "  without web again" "html5: already 0.1.75" 0 push
+rm "$T/fail_android";                       is "  repeat finishes it" "android: itch has 0.1.75, every file matches" 0 push; is "  without web again" "html5: already 0.1.75" 0 push
 state "" ""; : > "$T/blind"; is "hidden upload that can't be read back" "itch doesn't show 0.1.75" 1 push
 state 0.1.70 0.1.70; echo '{"latest":"0.1.90"}' > "$T/flip"; is "newer build lands meanwhile" "newer than 0.1.75" 1 push; is "  pushes nothing" "no pushes" 0 log
 state 0.1.70 0.1.70; echo 'oops' > "$T/flip"; is "itch stops answering meanwhile" "can't tell" 1 push; is "  pushes nothing" "no pushes" 0 log
 echo "apk: x, debug (test build)" > "$T/b/receipt.txt"
 state 0.1.70 0.1.70; is "debug APK, page takes clean ones only" "android: left alone" 0 push; is "  leaves android alone" 0.1.70 0 cat "$T/android"; is "  but the web build goes up" "html5 0.1.75" 0 log
-state 0.1.70 0.1.70; is "debug APK, page takes any" "android: itch now shows 0.1.75" 0 push lethemoor
+state 0.1.70 0.1.70; is "debug APK, page takes any" "android: itch has 0.1.75, every file matches" 0 push lethemoor
 state 0.1.70 0.1.70; is "game that isn't listed" "no complete line in games.txt" 1 push duff-quest; is "  pushes nothing" "no pushes" 0 log
 
 [ "$fails" = 0 ] || { echo "$fails ITCH TESTS FAILED"; exit 1; }

@@ -1,26 +1,26 @@
-# Puts finished builds up by itself: finds every game in games.txt whose newest green main build isn't up yet, and hands
-# each one, by its exact run, to one_build.yml. With nothing new it ends after a few seconds. Safe to repeat.
-# See docs/UPDATES.md.
+# Puts finished builds up by itself. It starts the moment a game's repo says a main build is ready: that repo puts a check mark
+# named "build ready" on this repo's newest main commit, and GitHub starts this. No timer.
+# The signal carries nothing that is trusted. Every time, this looks for itself at every game in games.txt, and hands each build that is
+# new and that review and play have cleared, by its exact run, to one_build.yml. With nothing new it ends after a few seconds.
+# Starting it by hand does the same and is safe to repeat. See docs/UPDATES.md.
 name: Put finished builds up
 on:
+  status:
   workflow_dispatch:
-    inputs:
-      game:
-        description: A game's name in games.txt, or all
-        type: string
-        default: all
 permissions:
   contents: read
+# A newer signal may take the place of one that is still waiting its turn. Nothing is lost, since every run looks at every game.
 concurrency:
   group: update-games
 jobs:
   find:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.context == 'build ready')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
+      issues: write
     outputs:
       new: ${{ steps.find.outputs.new }}
     steps:
@@ -28,10 +28,15 @@ jobs:
       - id: find
         env:
           GH_TOKEN: ${{ github.token }}
-          GAME: ${{ inputs.game || 'all' }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          new=$(tools/find_new.sh "$GAME")
-          echo "new=$new" >> "$GITHUB_OUTPUT"
+          tools/find_new.py all > found.json 2> >(tee -a "$GITHUB_STEP_SUMMARY" >&2)
+          echo "new=$(jq -c .new found.json)" >> "$GITHUB_OUTPUT"
+          # A finished build that isn't cleared doesn't go up, and doesn't stay a secret either.
+          jq -c '.held[]' found.json | while read -r held; do
+            echo "$held" | jq -r '"Not cleared: \(.why)."' > why.md
+            tools/say.sh stuck "$(echo "$held" | jq -r .page)" "$(echo "$held" | jq -r .build)" why.md
+          done
   up:
     needs: find
     if: needs.find.outputs.new != '[]'

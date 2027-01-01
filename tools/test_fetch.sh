@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests for fetch_build.sh and find_new.sh: a real finished build of Lethemoor, with one thing made wrong at a time.
+# Tests for fetch_build.sh: a real finished build of Lethemoor, with one thing made wrong at a time.
 # It only reads from GitHub. Usage: tools/test_fetch.sh      Needs what fetch_build.sh needs. Last line: FETCH TESTS PASS
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -55,6 +55,8 @@ is "another branch's build" "isn't a push to main" 1 fetch "$on" EDIT='if .head_
 is "a fork's build" "isn't a push to main" 1 fetch "$on" EDIT='if .head_repository then .head_repository.full_name = "x/y" else . end'
 is "another workflow" "isn't its build" 1 fetch "$on" EDIT='if .path then .path = ".github/workflows/other.yml" else . end'
 is "a commit that left main" "isn't on lethemoor's main" 1 fetch ON=/compare/ EDIT='.status = "diverged"'
+is "a build review didn't clear" "has no review verdict" 1 fetch ON=/reviews EDIT='[]'
+is "a build pushed straight to main" "isn't the merge of a pull request" 1 fetch ON=/pulls EDIT='if type == "array" and (.[0].merged_at // null) then [] else . end'
 is "no web files" "doesn't have one lethemoor-web artifact" 1 fetch ON=/artifacts EDIT='.artifacts |= map(select(.name != "lethemoor-web"))'
 is "files that expired" "doesn't have one lethemoor-web artifact" 1 fetch ON=/artifacts EDIT='.artifacts[].expired = true'
 is "a changed download" "doesn't match the digest" 1 fetch SPOIL=1
@@ -67,13 +69,5 @@ for f in lethemoor-c263839.pck lethemoor-c263839.wasm lethemoor-c263839.js; do i
 is "web build without its page" "index.html is missing" 1 fetch LOSE=index.html
 is "web build cut short" "lethemoor-c263839.pck is missing or not" 1 fetch CUT=lethemoor-c263839.pck
 
-# --- find_new.sh. A real done-... artifact doesn't exist for a made-up repo name's answer, so it is edited in.
-GITHUB_REPOSITORY=duffpowell-commits/3-eyed-fox; export GITHUB_REPOSITORY
-find() { env PATH="$T/bin:$PATH" "$@" "$here/find_new.sh" lethemoor; }
-is "a build that isn't up" '"page":"lethemoor"' 0 find ON=name=done- EDIT='.artifacts = []'
-is "a build that is up" '[]' 0 find ON=name=done- EDIT='.artifacts = [{"expired":false,"workflow_run":{"head_branch":"main"}}]'
-is "a pull request can't say it is up" '"page":"lethemoor"' 0 find ON=name=done- EDIT='.artifacts = [{"expired":false,"workflow_run":{"head_branch":"x"}}]'
-is "a game without a green build" "has no green main build" 1 find ON=build.yml/runs EDIT='.workflow_runs = []'
-is "a game that isn't listed" "no complete line in games.txt" 1 "$here/find_new.sh" duff-quest
 [ "$fails" = 0 ] || { echo "$fails FETCH TESTS FAILED"; exit 1; }
 echo "FETCH TESTS PASS"
