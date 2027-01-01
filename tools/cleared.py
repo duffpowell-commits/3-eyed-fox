@@ -7,12 +7,11 @@ to actual authorship, independent review and play when naming the review.
 """
 from datetime import datetime
 import json, re, subprocess, sys
-from pathlib import Path
+import game_config
 
 STUDIO = "duffpowell-commits"
 CHATGPT = "chatgpt-codex-connector"
 CLAUDE = "claude"
-ROOT = Path(__file__).resolve().parent.parent
 
 
 def gh(path):
@@ -29,16 +28,6 @@ def every(path):
         if len(page) < 100:
             return rows
         n += 1
-
-
-def column(page, number):
-    for line in (ROOT / "games.txt").read_text().splitlines():
-        cells = [c.strip() for c in line.split("|")]
-        if line[:1] != "#" and cells[0] == page:
-            if len(cells) != 7 or not all(cells):
-                break
-            return cells[number]
-    sys.exit(f"STOP: {page} has no complete line in games.txt")
 
 
 def app(item):
@@ -155,9 +144,9 @@ def consistent_writers(api, number, opened, head):
     return True
 
 
-def cleared(repo, source):
+def cleared(game, source):
     """(receipt lines, "") or (None, why not)"""
-    api = f"duffpowell-commits/{repo}"
+    api = game.github
     pulls = [p for p in gh(f"{api}/commits/{source}/pulls") if p.get("merged_at") and p["merge_commit_sha"] == source and p["base"]["ref"] == "main"]
     if len(pulls) != 1:
         return None, f"commit {source[:7]} isn't the merge of a pull request"
@@ -206,9 +195,16 @@ def cleared(repo, source):
             f"merged code: exactly the reviewed code, tree {tree}"], ""
 
 
+def check_run(page, run_id):
+    game = game_config.game(page)
+    run = gh(f"{game.github}/actions/runs/{int(run_id)}")
+    if run["repository"]["full_name"] != game.github or run["head_repository"]["full_name"] != game.github:
+        return None, "run does not belong to the configured game repository"
+    return cleared(game, run["head_sha"])
+
+
 if __name__ == "__main__":
-    repo = column(sys.argv[1], 1)
-    lines, why = cleared(repo, gh(f"duffpowell-commits/{repo}/actions/runs/{int(sys.argv[2])}")["head_sha"])
+    lines, why = check_run(sys.argv[1], sys.argv[2])
     if why:
         sys.exit(f"STOP: {why}")
     print("\n".join(lines))

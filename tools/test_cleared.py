@@ -2,7 +2,7 @@
 """Tests for cleared.py and find_new.py with a pretend GitHub. Nothing leaves this machine. Last line: CLEARED TESTS PASS"""
 import contextlib, io, json, os, sys
 from unittest.mock import patch
-import cleared, find_new
+import cleared, find_new, game_config
 
 HEAD, OLD, MERGE = "a" * 40, "b" * 40, "c" * 40
 fails = 0
@@ -82,7 +82,7 @@ def github(pulls=(PULL,), opened="claude", reviews=(CODEX,), comments=(VIG,), tr
 
 def why(**kw):
     github(**kw)
-    return cleared.cleared("x", MERGE)[1]
+    return cleared.cleared(game_config.game("lethemoor"), MERGE)[1]
 
 
 check("reviewed, played and merged", why(), "")
