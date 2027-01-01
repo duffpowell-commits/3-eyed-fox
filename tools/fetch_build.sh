@@ -38,8 +38,10 @@ get "$web" "$2" "$out/web"
 inner=$(find "$out/web" -type f)
 case "$inner" in *.zip) [ "$(printf '%s\n' "$inner" | wc -l)" = 1 ] && unzip -q "$inner" -d "$out/web" && rm "$inner" || stop "can't tell the web build apart from the other files in $web" ;; esac
 get "$phone" "$2" "$out/android"
-apk=$(find "$out/android" -type f -name '*.apk')
-[ -n "$apk" ] && [ "$(printf '%s\n' "$apk" | wc -l)" = 1 ] || stop "build $code has more or fewer than one phone app: ${apk:-none}"
+# Only the root player member is eligible. Never copy the rest of the
+# artifact (which may include a same-package, same-key developer build).
+apk="$out/android/$repo.apk"
+[ -f "$apk" ] && [ ! -L "$apk" ] || stop "build $code has no regular $repo.apk player file"
 mkdir "$out/one" && mv "$apk" "$out/one/$1-$code.apk" && rm -r "$out/android" && mv "$out/one" "$out/android"
 apk="$out/android/$1-$code.apk"
 
@@ -54,7 +56,18 @@ case "$manifest" in
   *"E: application"*) ;;
   *) stop "can't read the APK's manifest" ;;
 esac
-if echo "$manifest" | grep 'android:debuggable' | grep -qv '(type 0x12)0x0$'; then flavor="debug (test build)"; else flavor=release; fi
+if echo "$info" | grep -qxF application-debuggable ||
+    echo "$manifest" | grep 'android:debuggable' | grep -qv '(type 0x12)0x0$'; then
+  flavor="debug (test build)"
+else
+  flavor=release
+fi
+
+# Hunter exports both flavors. Unlike the legacy debug-only games it
+# promises a release player file, even when no dev sibling is present.
+if [ "$repo" = hunter ] && [ "$flavor" != release ]; then
+  stop "$repo.apk is a debug build in the player slot"
+fi
 
 # The page lists the game files it loads, with their sizes. All of them have to be there, whole.
 sizes=$(grep -oE '"fileSizes":\{[^}]*\}' "$out/web/index.html" 2>/dev/null) || stop "the web build's index.html is missing or isn't a Godot page"

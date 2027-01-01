@@ -7,26 +7,31 @@ It starts the moment a game's repo signals that its main build finished green. T
 1. It looks at every listed game's newest green main build. If that one isn't up yet, it has to be **cleared**. Cleared means the studio's own steps passed before the merge, read from the pull request itself: see "Verdicts" below. Nobody is asked again. A push straight to main, or a merge without those, never goes up.
 2. It takes that exact run's own files. GitHub never changes those and keeps their digest. It checks the source commit, the phone app's package, version and signing key, and that the web build is whole. Then it starts the game in a browser.
 3. If all of that passes, the build goes to 3idfoxstudios.com (when the site has a playable copy) and to the game's existing itch.io page. Both are downloaded again and compared file by file.
-4. If anything fails, the last good build stays up, and an issue called **Update stopped: (game)** says why. The next good run closes it.
+4. An **Update stopped** issue records failure. A failed preflight leaves both destinations untouched by that attempt. Once publication starts, either destination may change independently. Failed readback leaves live state unverified. Check both destinations and follow “Going back” before reporting recovery.
 
-Starting it by hand does the same and is safe at any time. Do that after a verdict came in late.
+A manual run repeats the same checks. Resolve any uncertain live state first.
 
 ## The signal
 A game's repo puts a check mark named `build ready` on this repo's newest main commit, and GitHub starts the run. The mark carries nothing that is trusted: the run looks everything up for itself.
 The key for that is `SITE_HOOK_TOKEN` in the game repo's Actions secrets: a fine-grained token for this repo only, with **Commit statuses: Read and write**. All it can do is put check marks on commits here. It can't change code, start or stop other runs, or read the itch key.
 
-## Verdicts have to be written so this can read them
-- **Review:** a pull request review on the final commit with `FRESH-EYES REVIEW: PASS`.
-- **Vig:** a pull request comment whose first line starts with `Vig RELEASE PASS`, and that gives the full 40-character commit and the number of that review. Example: `Vig RELEASE PASS 649c9aefd3760a65f032c30098257a87accf58f1, review 6581990198`. A scoped PASS for a picture or a clip changes nothing.
-- It has to come through ChatGPT's own GitHub app, which GitHub records. An edited comment doesn't count: post a new one.
-- HOLD, FAIL or PARTIAL in the same place counts against it. The last one wins.
-- Take the newest main into the branch before the final review. A merge onto a newer main isn't what was reviewed, so it doesn't go up.
-- A pull request opened through ChatGPT's app is held, because Vig and Codex can't be told apart from its builder there.
+## Verdicts
+
+Only the studio account counts. GitHub must identify the PR opener's app on the issue. All other apps and manual openers are held. Use these exact first lines with the final 40-character lowercase SHA. Put notes on later lines.
+
+- For `chatgpt-codex-connector` builds, Claude posts an unedited PR conversation comment through the `claude` app with `Claude REVIEW PASS <sha>`.
+- For `claude` builds, Codex submits a formal review on that head with `FRESH-EYES REVIEW: PASS <sha>`. Only COMMENTED or APPROVED counts. We verify the review's body, state and absence of edits through GitHub's review node. Missing evidence holds the build.
+- After the independent review, Vig posts an unedited conversation comment through `chatgpt-codex-connector`. Use `Vig RELEASE PASS <sha>, review <id>`. The decimal ID is Claude's issue comment ID on the first route or Codex's formal review ID on the second. For example, `Vig RELEASE PASS 649c9aefd3760a65f032c30098257a87accf58f1, review 6581990198`. This attests that Vig verified the actual builder, the named independent reviewer and scoped play. A scoped PASS alone has no effect.
+- A later HOLD, FAIL, PARTIAL, edited or malformed verdict blocks release. Tied times cannot prove order. Post fresh evidence in order. Only the newest green main run is considered. Its merge tree must equal the reviewed tree.
+
+GitHub identifies the app on issue comments. It cannot distinguish Vig from Codex using the same app, identify the app behind a formal review, or prove who wrote every line. Commit trailers are consistency checks. The final commit needs a matching `AI-Agent: claude` or `AI-Agent: codex` trailer or a corresponding co-author trailer. A conflicting trailer or an indicated writer handoff in studio comments holds the PR. Free text cannot reveal every transfer. Vig must withhold the release receipt for ambiguous or mixed authorship and use the existing coordinator path. A builder cannot review their own changes.
 
 ## What it doesn't do
 - It is not a review or a play test. It only shows that the export starts.
 - It never creates an itch page, deletes a file, or changes a page's text, pictures or price.
 - It doesn't upload a debug phone app to a page marked `clean` in `games.txt`.
+
+The phone artifact must contain the regular file `<repo>.apk` at its root. Only that file reaches staging. Hunter's release and developer builds share an ID and signer, so a debug build in the player slot stops the run. The other games keep their existing Android policies.
 
 ## Adding a game
 Add one line to `games.txt`. Its build has to keep its release web files and its phone app as run artifacts. Then add `site_hook.yml` and the secret to its repo.
@@ -37,11 +42,17 @@ Add one line to `games.txt`. Its build has to keep its release web files and its
 ## The first upload to an itch page
 itch keeps files uploaded by hand apart from files uploaded by key. So the first upload of each file is hidden, and the page doesn't change.
 Until that is done, the build doesn't count as up and the issue says so. Someone signed in to itch then does this once per page: test the new file, tick "played in the browser" on the web one, show it, and hide the old file.
+When the public channel is absent, Butler must return a successful JSON result for this target. Only an empty channel list proves absence. A pending, malformed, unreadable or newer hidden build stops the upload. An identical version still requires matching files.
+
 After that every upload replaces the last one at once.
 
 ## The first publish of the site
 The live site says which builds it holds in `builds.json`. Until that exists, run **Publish studio site** once with "first" ticked. It starts from `game.lock`. After that, a live site that can't show its `builds.json` stops every publish, so a bad moment can't roll a game back.
 
 ## Going back
-- **Website:** run **Publish studio site** with "go back to" set to the number of an earlier good run. It puts up exactly the files that run put up, and only takes a run whose publish was read back right. They are kept for 90 days.
-- **itch:** every run keeps its files for 90 days. Upload the older ones by hand on the itch edit page.
+Record the affected run and compare each destination against its saved receipt and file digests. A failed upload or readback may already have changed files. Keep the update open until verification succeeds. Recovery is a separate authorized operation.
+
+- For the website, use **Publish studio site** with **go back to** set to a previous main run ID whose publish job and readback succeeded. The rollback checks the single saved artifact's GitHub digest and requires its manifest. Verify the restored live manifest and all files again.
+- For itch, use the last verified player files for that channel from a known good run. Check the artifact and file digests before restoring. Download again and compare the version and every file, then confirm public visibility and browser selection as applicable. A hidden file still means WAITING.
+
+Saved artifacts expire after 90 days. If verified recovery evidence is missing, keep the hold.

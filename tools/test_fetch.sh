@@ -1,6 +1,7 @@
 #!/bin/sh
 # Tests for fetch_build.sh: a real finished build of The Devil You Owe, with one thing made wrong at a time.
-# It only reads from GitHub. Usage: tools/test_fetch.sh      Needs what fetch_build.sh needs. Last line: FETCH TESTS PASS
+# Pass --offline to use synthetic fixtures without GitHub or the Android SDK.
+# The default run only reads from GitHub. Usage: tools/test_fetch.sh      Needs what fetch_build.sh needs. Last line: FETCH TESTS PASS
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d); export T
@@ -11,6 +12,48 @@ is() { # name, text that must be in the output, expected exit, command...
   rc=0; out=$("$@" 2>&1) || rc=$?
   if [ "$rc" = "$code" ] && printf '%s' "$out" | grep -qF -- "$want"; then echo "ok   $name"; else echo "FAIL $name (exit $rc): $out"; fails=$((fails + 1)); fi
 }
+# --offline exercises the same downloader and validation logic with tiny
+# synthetic ZIPs and tool output. CI's default still verifies the real APKs.
+fixture="real build"
+if [ "${1:-}" = --offline ]; then
+  fixture="offline fixture"
+  mkdir "$T/fake"
+  (
+    cd "$T/fake"
+    echo player > hunter.apk
+    echo dev > hunter-dev.apk
+    zip -q apk.zip hunter.apk hunter-dev.apk
+    echo '{"fileSizes":{"index.pck":5,"index.wasm":5}}' > index.html
+    for ext in js wasm pck; do echo data > "index.$ext"; done
+    zip -q web.zip index.*
+  )
+  cat > "$T/fake/gh" <<'F'
+#!/bin/sh
+cd "$T/fake" || exit 1
+case "$2" in
+  */compare/*) if [ "${3:-}" = --jq ]; then echo identical; else echo '{"status":"identical"}'; fi ;;
+  */artifacts\?*) printf '{"artifacts":[{"id":1,"name":"web","digest":"sha256:%s"},{"id":2,"name":"apk","digest":"sha256:%s"}]}\n' \
+    "$(sha256sum web.zip | cut -d' ' -f1)" "$(sha256sum apk.zip | cut -d' ' -f1)" ;;
+  */1/zip) cat web.zip ;;
+  */2/zip) cat apk.zip ;;
+  */runs/53167064378) echo '{"path":".github/workflows/build.yml","status":"completed","event":"push","head_branch":"main","head_repository":{"full_name":"x/hunter"},"repository":{"full_name":"x/hunter"},"conclusion":"success","run_number":224,"head_sha":"3077abf889dabe0270489c921c86af43fbfda0b6","html_url":"fixture"}' ;;
+  *) exit 2 ;;
+esac
+F
+  cat > "$T/fake/aapt" <<'F'
+#!/bin/sh
+case "$2" in
+  badging) echo "package: name='com.duffpowell.hunter' versionCode='224' versionName='0.1.224'" ;;
+  xmltree) echo "E: application"; if grep -qx dev "$3"; then echo "A: android:debuggable=(type 0x12)0xffffffff"; fi ;;
+esac
+F
+  cat > "$T/fake/apksigner" <<'F'
+#!/bin/sh
+echo 'Signer #1 certificate SHA-256 digest: f46723eedc1833de9f170584e254547ce15e37c171559317454d3b55d9497a27'
+F
+  chmod +x "$T"/fake/gh "$T"/fake/aapt "$T"/fake/apksigner
+  export PATH="$T/fake:$PATH"
+fi
 for c in gh aapt apksigner unzip; do eval "export REAL_$c=$(command -v $c)"; done
 # Each case changes one answer on its way in: EDIT is a jq edit for calls whose address contains ON. Downloads are kept and reused.
 cat > "$T/bin/gh" <<'F'
@@ -36,15 +79,28 @@ cat > "$T/bin/unzip" <<'F'
 #!/bin/sh
 "$REAL_unzip" "$@"
 for d; do :; done # the folder
-case "$d" in */web) ;; *) exit ;; esac
+case "$d" in
+  */android)
+    case "${APK_CASE:-}" in
+      only-dev) rm "$d/hunter.apk" ;;
+      renamed) mv "$d/hunter-dev.apk" "$d/hunter.apk" ;;
+    esac
+    exit ;;
+  */web) ;;
+  *) exit ;;
+esac
 [ -z "${LOSE:-}" ] || rm "$d/$LOSE"
 [ -z "${CUT:-}" ] || echo x > "$d/$CUT"
 F
 chmod +x "$T"/bin/*
-run=53016268589 # The Devil You Owe's build 218, from Dec 31, 2026. Its files are kept until Mar 31, 2027: then put a newer run and build here.
+run=53167064378 # Hunter 224, Jan 1, 2027. Contains hunter.apk and hunter-dev.apk.
 fetch() { rm -rf "$T/out"; env PATH="$T/bin:$PATH" "$@" "$here/fetch_build.sh" the-devil-you-owe "${RUN:-$run}" "$T/out"; }
-is "real build" "build: 218" 0 fetch A=1
-is "  names its source" "source: hunter 0bfb3ff" 0 cat "$T/out/receipt.txt"
+is "$fixture" "build: 224" 0 fetch A=1
+is "  names its source" "source: hunter 3077abf" 0 cat "$T/out/receipt.txt"
+is "only player exported from dual APK artifact" "the-devil-you-owe-224.apk" 0 ls "$T/out/android"
+is "no dev sibling escapes" "only player" 0 sh -c '[ "$(find "$T/out/android" -type f | wc -l)" = 1 ] && echo "only player"'
+is "only dev present" "no regular hunter.apk" 1 fetch APK_CASE=only-dev
+is "dev renamed to player" "debug build in the player slot" 1 fetch APK_CASE=renamed
 is "a game that isn't listed" "no complete line in games.txt" 1 "$here/fetch_build.sh" duff-quest $run "$T/no"
 is "a run id that isn't a number" "has to be a number" 1 "$here/fetch_build.sh" the-devil-you-owe 1/../2 "$T/no"
 on="ON=actions/runs/$run"

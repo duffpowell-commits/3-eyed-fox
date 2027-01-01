@@ -22,14 +22,31 @@ live() { # channel: the version itch shows players, "none" for a channel they ca
   curl -sS --retry 3 "https://api.itch.io/wharf/latest?target=$target&channel_name=$1" |
     jq -r '.latest // (if .errors == ["invalid channel"] then "none" else "unknown" end)' 2>/dev/null || echo unknown
 }
-hidden() { butler status "$target:$1" 2>/dev/null | grep -oE '0\.1\.[0-9]+' | sort -t. -k3 -n | tail -1; } # the version of a hidden file, which only its owner can see
-hidden_has() { [ "$(hidden "$1")" = "$want" ]; }
+# Butler 15.32.0 emits a result event even for a missing channel. Never
+# confuse a failed command, a pending build or a partial response with [].
+hidden() {
+  status=$(butler status "$target:$1" --json 2>/dev/null) || return 1
+  printf '%s\n' "$status" | jq -esr --arg target "$target" --arg channel "$1" '
+    select(all(.[]; .type == "result" or (.type == "log" and .level != "error")))
+    | map(select(.type == "result")) | select(length == 1) | .[0].value
+    | select(.target == $target and (.channels | type == "array"))
+    | .channels
+    | if length == 0 then "none"
+      elif length == 1 then
+        .[0] | select(.name == $channel and (has("pending") | not) and .head.state == "completed")
+        | .head.userVersion | strings | select(test("^0[.]1[.](0|[1-9][0-9]*)\\z"))
+      else empty end' 2>/dev/null
+}
+hidden_has() {
+  observed=$(hidden "$1") || return 1
+  [ "$observed" = "$want" ]
+}
 look() { # channel: sets have, and stops unless uploading there is safe
   have=$(live "$1")
   case "$have" in
     none) # never put an older build over a newer one that still waits to be shown
-      held=$(hidden "$1")
-      [ -z "$held" ] || [ "${held##*.}" -le "${want##*.}" ] || stop "a newer $1 build, $held, waits hidden on itch.${done:-$clean}" ;;
+      held=$(hidden "$1") || stop "cannot verify hidden $1 status.${done:-$clean}"
+      [ "$held" = none ] || [ "${held##*.}" -le "${want##*.}" ] || stop "a newer $1 build, $held, waits hidden on itch.${done:-$clean}" ;;
     0.1.*[!0-9]* | 0.1.) stop "can't read the version itch has on $1 ($have).${done:-$clean}" ;;
     0.1.*) [ "${have##*.}" -le "${want##*.}" ] || stop "itch already has $have on $1, newer than $want.${done:-$clean}" ;;
     *) stop "can't tell what itch has on $1.${done:-$clean}" ;;
@@ -51,16 +68,16 @@ for c in $list; do
   channel=${c%:*} folder=$dir/${c#*:} flag=
   look "$channel"
   [ "$have" != none ] || flag=--hidden
-  if [ "$have" = "$want" ] || { [ -n "$flag" ] && hidden_has "$channel"; }; then
+  if [ "$have" = "$want" ] || { [ -n "$flag" ] && [ "$held" = "$want" ]; }; then
     same "$channel" "$folder"
     echo "$channel: already $want, every file matches"
   else
     butler push "$folder" "$target:$channel" --userversion "$want" $flag ||
-      stop "the $channel upload failed.${done:-$clean} The old $channel file is still there. Run this again."
+      stop "the $channel upload failed. Live state is unverified.${done:-} Check both channels before recovery."
     done=" Already uploaded in this run: $channel."
     n=0 # itch needs a moment to process an upload
     until if [ -n "$flag" ]; then hidden_has "$channel"; else [ "$(live "$channel")" = "$want" ]; fi; do
-      n=$((n + 1)); [ "$n" -lt "${TRIES:-30}" ] || stop "$channel was uploaded but itch doesn't show $want yet. Check the page."
+      n=$((n + 1)); [ "$n" -lt "${TRIES:-30}" ] || stop "$channel was uploaded but itch doesn't show $want yet. Live state is unverified. Check the page."
       sleep "${WAIT:-10}"
     done
     same "$channel" "$folder"

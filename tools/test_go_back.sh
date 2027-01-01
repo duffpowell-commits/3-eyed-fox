@@ -43,6 +43,10 @@ quiet() { [ ! -s did.txt ] && echo nothing; }
 say() { PATH="$T/bin:$PATH" "$here/say.sh" "$@"; }
 echo '[]' > issues.json; : > body.txt; : > did.txt; echo "why [x](https://a/1)" > why.md
 say stuck alpha 4 why.md; is "trouble opens an issue" "issue create --title Update stopped: alpha" 0 cat did.txt
+is "failure before publish" "stopped before publishing" 0 cat said.md
+CHECK=success say stuck alpha 4 why.md
+is "post-check failure" "live state as unverified" 0 cat said.md
+is "recovery guidance" "docs/UPDATES.md" 0 cat said.md
 echo '[{"number":3,"title":"Update stopped: alpha"}]' > issues.json; : > did.txt
 echo "why" > why.md; say stuck alpha 4 why.md; : > did.txt; say stuck alpha 4 why.md; is "the same trouble is said once" "nothing" 0 quiet
 say stuck alpha 5 why.md; is "a newer build's trouble is said" "issue comment 3" 0 cat did.txt

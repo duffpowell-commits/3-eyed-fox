@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for cleared.py and find_new.py with a pretend GitHub. Nothing leaves this machine. Last line: CLEARED TESTS PASS"""
 import contextlib, io, json, os, sys
+from unittest.mock import patch
 import cleared, find_new
 
 HEAD, OLD, MERGE = "a" * 40, "b" * 40, "c" * 40
@@ -14,20 +15,34 @@ def check(name, got, want):
 
 
 def review(body, at, commit=HEAD, state="COMMENTED", number=555):
-    return {"id": number, "body": body, "submitted_at": f"2027-01-01T{at}Z", "commit_id": commit, "state": state, "html_url": "r" + at, "user": {"login": "duffpowell-commits"}}
+    return {"id": number, "node_id": "review-node", "body": body, "submitted_at": f"2027-01-01T{at}Z", "commit_id": commit, "state": state, "html_url": "r" + at, "user": {"login": "duffpowell-commits"}}
 
 
-def comment(body, at, app="chatgpt-codex-connector"):
-    return {"body": body, "created_at": f"2027-01-01T{at}Z", "updated_at": f"2027-01-01T{at}Z", "html_url": "c" + at, "user": {"login": "duffpowell-commits"},
+def comment(body, at, app=cleared.CHATGPT, number=888):
+    return {"id": number, "body": body, "created_at": f"2027-01-01T{at}Z", "updated_at": f"2027-01-01T{at}Z", "html_url": "c" + at, "user": {"login": "duffpowell-commits"},
             "performed_via_github_app": {"slug": app} if app else None}
 
 
-CODEX = review("FRESH-EYES REVIEW: PASS aaaaaaa\n\nAll good.", "10:00:00")
-VIG = comment(f"**Vig RELEASE PASS — B77 exact {HEAD}, review 555.** Movement and Continue work.", "11:00:00")
+CODEX = review(f"FRESH-EYES REVIEW: PASS {HEAD}\n\nAll good.", "10:00:00")
+CLAUDE = comment(f"Claude REVIEW PASS {HEAD}", "10:00:00", "claude", 678)
+VIG = comment(f"Vig RELEASE PASS {HEAD}, review 555\nMovement and Continue work.", "11:00:00")
+RELEASE = comment(f"Vig RELEASE PASS {HEAD}, review 678", "11:00:00")
 PULL = {"number": 7, "merged_at": "x", "merge_commit_sha": MERGE, "base": {"ref": "main"}, "head": {"sha": HEAD}}
 
 
-def github(pulls=(PULL,), opened="claude", reviews=(CODEX,), comments=(VIG,), trees=("t", "t"), runs=(), up=()):
+# Exercise the formal review edit check separately without calling GitHub.
+node = {"lastEditedAt": None, "state": CODEX["state"], "body": CODEX["body"]}
+with patch("cleared.subprocess.run") as graphql:
+    graphql.return_value.returncode = 0
+    for result, expected in ((node, True), (None, False), ({"body": CODEX["body"]}, False),
+                             ({**node, "lastEditedAt": "changed"}, False), ({**node, "body": "changed"}, False)):
+        graphql.return_value.stdout = json.dumps({"data": {"node": result}})
+        check("formal review body and edit history", cleared.unedited_review(CODEX), expected)
+    graphql.return_value.returncode = 1
+    check("review lookup failed", cleared.unedited_review(CODEX), False)
+
+
+def github(pulls=(PULL,), opened="claude", reviews=(CODEX,), comments=(VIG,), trees=("t", "t"), runs=(), up=(), message=None, opener=cleared.STUDIO):
     def gh(path):
         if "/actions/artifacts?name=done-" in path:
             n = path.rsplit("-", 1)[1]
@@ -39,13 +54,14 @@ def github(pulls=(PULL,), opened="claude", reviews=(CODEX,), comments=(VIG,), tr
         if "/reviews" in path:
             return list(reviews)
         if path.endswith("/issues/7"):
-            return {"performed_via_github_app": {"slug": opened} if opened else None}
+            return {"user": {"login": opener}, "performed_via_github_app": {"slug": opened} if opened else None}
         if "/issues/" in path:
             return list(comments)
         if "/git/commits/" in path:
-            return {"tree": {"sha": trees[0] if HEAD in path else trees[1]}}
+            return {"message": message if message is not None else "AI-Agent: " + ("claude" if opened == "claude" else "codex"), "tree": {"sha": trees[0] if HEAD in path else trees[1]}}
         raise AssertionError(path)
     cleared.gh = gh
+    cleared.unedited_review = lambda r: r.get("lastEditedAt") is None
 
 
 def why(**kw):
@@ -58,36 +74,81 @@ check("a push straight to main", why(pulls=()), "commit ccccccc isn't the merge 
 check("a commit from inside a pull request", why(pulls=[{**PULL, "merge_commit_sha": OLD, "any": 1}]), "commit ccccccc isn't the merge of a pull request")
 check("a pull request that isn't merged", why(pulls=[{**PULL, "merged_at": None}]), "commit ccccccc isn't the merge of a pull request")
 check("a merge into another branch", why(pulls=[{**PULL, "base": {"ref": "dev"}}]), "commit ccccccc isn't the merge of a pull request")
-check("no review", why(reviews=()), "#7 has no review verdict on its final commit aaaaaaa")
-check("a review of an older commit", why(reviews=[review(CODEX["body"], "10:00:00", OLD)]), "#7 has no review verdict on its final commit aaaaaaa")
-check("a dismissed review", why(reviews=[{**CODEX, "state": "DISMISSED"}]), "#7 has no review verdict on its final commit aaaaaaa")
-check("a pass that isn't the final one", why(reviews=[review("CODEX DELTA REVIEW: PASS aaaaaaa", "10:00:00")]), "#7 has no review verdict on its final commit aaaaaaa")
-check("a hold after the pass", why(reviews=[CODEX, review("FRESH-EYES REVIEW: HOLD aaaaaaa", "12:00:00")]), "the last review verdict on #7 at aaaaaaa is HOLD")
-check("a pass after the hold", why(reviews=[review("FRESH-EYES REVIEW: FAIL", "09:00:00"), CODEX]), "")
-check("the other way Codex writes it", why(reviews=[review("FRESH-EYES PASS — FINAL — aaaaaaa / build 77", "10:00:00")]), "")
-check("source pass, final gate on hold", why(reviews=[review("SCOPED REVIEW: PASS\nFINAL FRESH-EYES GATE: HOLD", "10:00:00")]), "the last review verdict on #7 at aaaaaaa is HOLD")
-check("no play by Vig", why(comments=()), "#7 has no Vig release verdict on its final commit aaaaaaa")
-check("Vig played an older commit", why(comments=[comment(VIG["body"].replace(HEAD, OLD), "11:00:00")]), "#7 has no Vig release verdict on its final commit aaaaaaa")
-check("Vig names the commit only in short", why(comments=[comment("Vig PASS aaaaaaa", "11:00:00")]), "#7 has no Vig release verdict on its final commit aaaaaaa")
-check("a pass that only covers a part", why(comments=[comment(f"Vig scoped PASS, icon only, exact {HEAD}, review 555", "11:00:00")]), "#7 has no Vig release verdict on its final commit aaaaaaa")
-check("  and one after the release pass takes nothing back", why(comments=[VIG, comment(f"Vig scoped PASS, clip, {HEAD}", "12:00:00")]), "")
-check("a release pass that doesn't name its review", why(comments=[comment(f"Vig RELEASE PASS {HEAD}", "11:00:00")]), "Vig's release pass on #7 doesn't name the review it goes by, 555")
-check("a newer review than the one it names", why(reviews=[CODEX, review("FRESH-EYES REVIEW: PASS", "12:00:00", number=777)]), "Vig's release pass on #7 doesn't name the review it goes by, 777")
-check("ChatGPT's own build", why(opened="chatgpt-codex-connector"), "#7 was opened through ChatGPT, so its own pass can't count as somebody else's")
-check("a pull request opened by hand", why(opened=None), "#7 was opened through no known app, so a pass can't count as somebody else's")
-check("somebody else writes about Vig", why(comments=[comment(f"Waiting for Vig's PASS at {HEAD}", "11:00:00")]), "#7 has no Vig release verdict on its final commit aaaaaaa")
-check("Vig's hold after a pass", why(comments=[VIG, comment(f"**Vig scoped HOLD — exact {HEAD}.** Real progress, a PASS is near.", "12:00:00")]), "the last Vig release verdict on #7 at aaaaaaa is HOLD")
-NO_VIG = "#7 has no Vig release verdict on its final commit aaaaaaa"
-check("the builder writes Vig's pass itself", why(comments=[comment(VIG["body"], "11:00:00", "claude")]), NO_VIG)
-check("Vig's pass typed by hand", why(comments=[comment(VIG["body"], "11:00:00", None)]), NO_VIG)
-check("Vig's pass in a review, where GitHub doesn't say who wrote it", why(comments=(), reviews=[CODEX, review(VIG["body"], "11:00:00")]), NO_VIG)
-check("Vig's comment changed afterwards", why(comments=[{**VIG, "updated_at": "2027-01-01T12:00:00Z"}]), "the last Vig release verdict on #7 at aaaaaaa is in a comment that was edited afterwards, so it needs a fresh one")
-check("  and a fresh one clears it", why(comments=[{**VIG, "updated_at": "2027-01-01T12:00:00Z"}, comment(VIG["body"], "13:00:00")]), "")
-check("the builder can't lift Vig's hold", why(comments=[comment(f"Vig HOLD {HEAD}", "11:00:00"), comment(VIG["body"], "12:00:00", "claude")]), "the last Vig release verdict on #7 at aaaaaaa is HOLD")
+def held(name, **kw):
+    check(name, bool(why(**kw)), True)
+
+
+def built_by_codex(*comments):
+    return dict(opened=cleared.CHATGPT, reviews=(), comments=comments)
+
+
+def changed(row, old, new):
+    return {**row, "body": row["body"].replace(old, new)}
+
+
 STRANGER = {"user": {"login": "somebody"}}
-check("a stranger's review", why(reviews=[{**CODEX, **STRANGER}]), "#7 has no review verdict on its final commit aaaaaaa")
-check("a stranger's play verdict", why(comments=[{**VIG, **STRANGER}]), "#7 has no Vig release verdict on its final commit aaaaaaa")
-check("a stranger can't block a build either", why(reviews=[CODEX, {**review("FRESH-EYES REVIEW: FAIL", "13:00:00"), **STRANGER}]), "")
+EDIT = {"updated_at": "2027-01-01T12:00:00Z"}
+check("Claude reviews a Codex build, with Vig naming the comment", why(**built_by_codex(RELEASE, CLAUDE)), "")
+check("legacy Claude trailer", why(message="Co-Authored-By: Claude Opus"), "")
+held("Codex formal review cannot clear Codex", opened=cleared.CHATGPT)
+held("Codex posing as Claude", **built_by_codex({**CLAUDE, "performed_via_github_app": VIG["performed_via_github_app"]}, RELEASE))
+held("Claude comment cannot clear Claude", reviews=(), comments=[CLAUDE, RELEASE])
+held("Claude-origin self review", reviews=[{**CODEX, "performed_via_github_app": {"slug": "claude"}}])
+held("no app", opened=None)
+held("unknown builder", opened="another-app")
+held("wrong opener", opener="somebody")
+held("missing evidence of legacy authorship", message="")
+held("unknown final Codex authorship", **built_by_codex(CLAUDE, RELEASE), message="")
+held("Codex opener, Claude final author", **built_by_codex(CLAUDE, RELEASE), message="AI-Agent: claude")
+held("Claude opener, Codex final author", message="AI-Agent: codex")
+held("mixed final authors", message="AI-Agent: claude\nCo-Authored-By: Codex")
+for body in ("**HANDOFF TO CODEX: you're the only writer on this branch from here.**",
+             "**CODEX: the branch is yours.**", "Handoff. Codex builds from here."):
+    held("same-PR handoff", comments=[comment(body, "08:00:00", "claude"), VIG])
+held("missing formal review", reviews=())
+held("wrong review commit", reviews=[{**CODEX, "commit_id": OLD}])
+held("edited formal review", reviews=[{**CODEX, "lastEditedAt": "changed"}])
+for state in ("DISMISSED", "CHANGES_REQUESTED", "PENDING"):
+    held(state, reviews=[{**CODEX, "state": state}])
+held("no Vig receipt", comments=())
+held("Vig in a review only", reviews=[CODEX, review(VIG["body"], "11:00:00")], comments=())
+held("no Claude app", **built_by_codex({**CLAUDE, "performed_via_github_app": None}, RELEASE))
+held("Claude cannot attest as Vig", comments=[{**VIG, "performed_via_github_app": CLAUDE["performed_via_github_app"]}])
+held("Vig typed by hand", comments=[{**VIG, "performed_via_github_app": None}])
+held("stranger review", reviews=[{**CODEX, **STRANGER}])
+held("stranger Claude", **built_by_codex({**CLAUDE, **STRANGER}, RELEASE))
+held("stranger release", comments=[{**VIG, **STRANGER}])
+check("stranger cannot block", why(reviews=[CODEX, {**review("FRESH-EYES REVIEW: FAIL", "13:00:00"), **STRANGER}]), "")
+held("edited Claude", **built_by_codex({**CLAUDE, **EDIT}, RELEASE))
+held("edited Vig", comments=[{**VIG, **EDIT}])
+held("edited verdict supersedes earlier PASS", comments=[VIG, {**VIG, **EDIT}])
+check("fresh verdict after edit", why(comments=[{**VIG, **EDIT}, comment(VIG["body"], "13:00:00")]), "")
+check("scoped positive does not lift or block", why(comments=[VIG, comment(f"Vig scoped PASS, clip, {HEAD}", "12:00:00")]), "")
+held("scoped only", comments=[comment(f"Vig scoped PASS, clip, {HEAD}", "12:00:00")])
+held("Vig scoped HOLD", comments=[VIG, comment(f"**Vig scoped HOLD — exact {HEAD}.**", "12:00:00")])
+for label, replacement in (("old", OLD), ("short", HEAD[:8]), ("extra", HEAD+"0"), ("wrong line", "elsewhere\n"+HEAD)):
+    held(label+" Claude SHA", **built_by_codex(changed(CLAUDE, HEAD, replacement), RELEASE))
+    held(label+" Codex SHA", reviews=[changed(CODEX, HEAD, replacement)])
+    held(label+" Vig SHA", comments=[changed(VIG, HEAD, replacement)])
+for bad in ("1555", "5550", "0555", "998\nText mentions 555", "555 or 111"):
+    held("misbound formal review ID", comments=[changed(VIG, "555", bad)])
+    held("misbound Claude ID", **built_by_codex(CLAUDE, changed(RELEASE, "678", bad)))
+held("Vig cites Codex instead of Claude", **built_by_codex(CLAUDE, VIG))
+held("invalid comment ID", **built_by_codex({**CLAUDE, "id": "678"}, RELEASE))
+for at in ("09:00:00", "10:00:00", "bad"):
+    held("Vig must follow Claude", **built_by_codex(CLAUDE, comment(RELEASE["body"], at)))
+    held("Vig must follow Codex", comments=[comment(VIG["body"], at)])
+for word in ("HOLD", "FAIL", "PARTIAL", "NOT PASS", "PASSING"):
+    held("later Claude "+word, **built_by_codex(CLAUDE, RELEASE, comment(f"Claude REVIEW {word} {HEAD}", "12:00:00", "claude")))
+    held("later Codex "+word, reviews=[CODEX, review(f"FRESH-EYES REVIEW: {word} {HEAD}", "12:00:00")])
+    held("later Vig "+word, comments=[VIG, comment(f"Vig RELEASE {word} {HEAD}, review 555", "12:00:00")])
+    held("later Vig after Claude "+word, **built_by_codex(CLAUDE, RELEASE, comment(f"Vig RELEASE {word} {HEAD}, review 678", "12:00:00")))
+held("negative after positive header", reviews=[{**CODEX, "body": CODEX["body"]+"\nFINAL FRESH-EYES GATE: HOLD"}])
+held("quoted Claude", **built_by_codex(changed(CLAUDE, "Claude", "> Claude"), RELEASE))
+held("prefixed release", comments=[changed(VIG, "Vig", "Ignore Vig")])
+held("newer review", reviews=[CODEX, review(CODEX["body"], "10:30:00", number=777)])
+held("newer Claude comment", **built_by_codex(CLAUDE, comment(CLAUDE["body"], "10:30:00", "claude", 777), RELEASE))
+check("newer PASS replaces HOLD", why(reviews=[review("FRESH-EYES REVIEW: HOLD", "09:00:00"), CODEX]), "")
 check("merged onto a newer main", why(trees=("t", "u")), "#7 was merged onto a newer main, so the merged code isn't exactly what was reviewed")
 
 os.environ["GITHUB_REPOSITORY"] = "x/y"

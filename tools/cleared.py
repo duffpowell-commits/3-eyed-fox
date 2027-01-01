@@ -1,25 +1,17 @@
 #!/usr/bin/env python3
-"""Reads the approvals a build already has. Nobody is asked anything: the studio's review and play happen before a merge.
+"""Read premerge review and release evidence for one main build. See docs/UPDATES.md.
 
-Usage: tools/cleared.py <page in games.txt> <run id>      Needs gh (GH_TOKEN). Prints the receipt, or STOP and why.
-A green main run is cleared when:
-1. its commit is the merge of a pull request that wasn't opened through ChatGPT's app, and the merged code is exactly the reviewed code,
-2. the last FRESH-EYES verdict in a review on that pull request's exact final commit is PASS,
-3. Vig's last word on that commit is a RELEASE PASS that names the commit in full and the number of the review in 2. A PASS that only
-   covers a part, like a picture or a clip, isn't one and changes nothing. A later HOLD, FAIL or PARTIAL stops it again.
-
-Who said it: all of the studio's AIs post from one GitHub account, so names in the text prove nothing. But GitHub records the app each
-comment and pull request came through (claude, chatgpt-codex-connector, meta-muse-ai), and nobody can write that by hand. So:
-- Vig's word only counts from a comment that came through ChatGPT's app and was never edited, since another app could edit it.
-- GitHub doesn't record the app for reviews. That's why Vig's comment has to name the review it goes by.
-- Vig and Codex share ChatGPT's app. So what that app built itself is held: nobody else's word on it could be told apart.
-- Words from any other account count for nothing, for or against.
+Usage: tools/cleared.py <page in games.txt> <run id>
+GitHub identifies apps on issue comments, not the people sharing them. Vig attests
+to actual authorship, independent review and play when naming the review.
 """
+from datetime import datetime
 import json, re, subprocess, sys
 from pathlib import Path
 
 STUDIO = "duffpowell-commits"
 CHATGPT = "chatgpt-codex-connector"
+CLAUDE = "claude"
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -49,32 +41,80 @@ def column(page, number):
     sys.exit(f"STOP: {page} has no complete line in games.txt")
 
 
-def fresh_eyes(reviews, head):
-    """The last verdict of a review on this exact commit: PASS, something else, or None."""
-    last = None
-    for r in sorted(reviews, key=lambda r: r["submitted_at"] or ""):
-        found = re.findall(r"FRESH-EYES(?:[ \w]*:)?[ *]*(PASS|FAIL|HOLD|PARTIAL)", r["body"] or "")
-        if r["commit_id"] == head and found and r["state"] != "DISMISSED":
-            bad = [f for f in found if f != "PASS"]
-            last = (bad[0] if bad else "PASS", r["html_url"], r["id"])
-    return last
+def app(item):
+    return (item.get("performed_via_github_app") or {}).get("slug")
 
 
-def vig(comments, head):
-    """Vig's last word on this exact commit: (PASS, something else, or None, url, text)."""
-    last = None
-    for c in sorted(comments, key=lambda c: c["created_at"]):
-        body = (c["body"] or "").strip()
-        first = re.split(r"(?<=[a-z0-9*)])\. ", body.split("\n")[0])[0]
-        if (c.get("performed_via_github_app") or {}).get("slug") != CHATGPT or not re.match(r"\W*Vig\b", first):
+def studio(rows):
+    return [row for row in rows if (row.get("user") or {}).get("login") == STUDIO]
+
+
+def unedited_review(review):
+    """REST reviews omit edit history. Check the same GitHub node, fail closed on missing evidence."""
+    if not review.get("node_id"):
+        return False
+    query = """query($id: ID!) {
+      node(id: $id) { ... on PullRequestReview { lastEditedAt body state } }
+    }"""
+    result = subprocess.run(["gh", "api", "graphql", "-f", "query=" + query, "-f", "id=" + review["node_id"]],
+                            stdout=subprocess.PIPE)
+    if result.returncode:
+        return False
+    response = json.loads(result.stdout)
+    if response.get("errors"):
+        return False
+    node = response.get("data") or {}
+    return node.get("node") == {"lastEditedAt": None, "body": review["body"], "state": review["state"]}
+
+
+def timestamp(value):
+    try:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+    except (TypeError, ValueError):
+        return None
+
+
+def verdict(rows, marker, expected, formal=False):
+    """Keep malformed and edited verdicts in the ordering. Never fall back to an older PASS."""
+    candidates = []
+    for row in rows:
+        body = row.get("body") or ""
+        if not re.search(marker, body, re.I):
             continue
-        if c["updated_at"] != c["created_at"]:
-            last = ("in a comment that was edited afterwards, so it needs a fresh one", c["html_url"], body)
-        elif head in body and (bad := re.findall(r"\b(FAIL|HOLD|PARTIAL)\b", first)):
-            last = (bad[0], c["html_url"], body)
-        elif head in body and re.search(r"\bRELEASE PASS\b", first):
-            last = ("PASS", c["html_url"], body)
-    return last
+        created = timestamp(row.get("submitted_at" if formal else "created_at"))
+        updated = timestamp(row.get("updated_at", row.get("submitted_at") if formal else None))
+        if not created or not updated or updated < created:
+            return None
+        candidates.append((updated, created, row))
+    if not candidates:
+        return None
+    latest = max(t for t, _, _ in candidates)
+    final = [(t, row) for u, t, row in candidates if u == latest]
+    if len(final) != 1:
+        return None
+    when, row = final[0]
+    body = row["body"].replace("\r\n", "\n")
+    if (when != latest or body.split("\n", 1)[0] != expected
+            or re.search(r"\b(?:HOLD|FAIL|PARTIAL)\b", body, re.I)
+            or type(row.get("id")) is not int or row["id"] <= 0):
+        return None
+    return when, row
+
+
+def ambiguous(opened, message, comments):
+    # Commit trailers are hints, never independent proof. A shared login and
+    # an unchanged opener cannot settle a writer transfer on the same PR.
+    if any(re.search(r"\b(?:hand[ -]?off|only writer|sole writer|branch is yours|taking over|takeover)\b",
+                     c.get("body") or "", re.I) for c in comments):
+        return True
+    authors = re.findall(r"^AI-Agent:[ \t]*(\S+)", message, re.I | re.M)
+    if any(a.lower() != ("claude" if opened == CLAUDE else "codex") for a in authors):
+        return True
+    claude = re.search(r"^Co-Authored-By: Claude\b", message, re.I | re.M)
+    codex = re.search(r"^Co-Authored-By: (?:Codex|ChatGPT)\b", message, re.I | re.M)
+    if opened == CLAUDE:
+        return bool(codex or not (authors or claude))
+    return bool(claude or not (authors or codex))
 
 
 def cleared(repo, source):
@@ -84,23 +124,41 @@ def cleared(repo, source):
     if len(pulls) != 1:
         return None, f"commit {source[:7]} isn't the merge of a pull request"
     number, head = pulls[0]["number"], pulls[0]["head"]["sha"]
-    opened = (gh(f"{api}/issues/{number}").get("performed_via_github_app") or {}).get("slug")
-    if opened == CHATGPT or not opened:
-        return None, f"#{number} was opened through {'ChatGPT, so its own pass' if opened else 'no known app, so a pass'} can't count as somebody else's"
-    tree = gh(f"{api}/git/commits/{head}")["tree"]["sha"]
+    issue = gh(f"{api}/issues/{number}")
+    opened = app(issue)
+    if opened not in (CLAUDE, CHATGPT) or not studio([issue]):
+        return None, f"#{number} has no known studio builder"
+    if not re.fullmatch("[0-9a-f]{40}", head):
+        return None, f"#{number} has no full head SHA"
+    commit = gh(f"{api}/git/commits/{head}")
+    tree = commit["tree"]["sha"]
     if gh(f"{api}/git/commits/{source}")["tree"]["sha"] != tree:
         return None, f"#{number} was merged onto a newer main, so the merged code isn't exactly what was reviewed"
-    ours = lambda rows: [r for r in rows if r["user"] and r["user"]["login"] == STUDIO]
-    review = fresh_eyes(ours(every(f"{api}/pulls/{number}/reviews")), head)
-    play = vig(ours(every(f"{api}/issues/{number}/comments")), head)
-    for who, last in (("review", review), ("Vig release", play)):
-        if last is None:
-            return None, f"#{number} has no {who} verdict on its final commit {head[:7]}"
-        if last[0] != "PASS":
-            return None, f"the last {who} verdict on #{number} at {head[:7]} is {last[0]}"
-    if not re.search(rf"\b{review[2]}\b", play[2]):
-        return None, f"Vig's release pass on #{number} doesn't name the review it goes by, {review[2]}"
-    return [f"pull request: #{number} at {head}, opened through {opened}", f"review: PASS {review[1]}", f"Vig: RELEASE PASS {play[1]}",
+    comments = studio(every(f"{api}/issues/{number}/comments"))
+    if ambiguous(opened, commit.get("message", ""), comments):
+        return None, f"#{number} has a writer transfer or unclear authorship"
+    if opened == CHATGPT:
+        review = verdict([c for c in comments if app(c) == CLAUDE],
+                         r"\bClaude\b[^\n]*(?:\bREVIEW\b|\bHOLD\b|\bFAIL\b|\bPARTIAL\b)",
+                         f"Claude REVIEW PASS {head}")
+    else:
+        reviews = studio(every(f"{api}/pulls/{number}/reviews"))
+        review = verdict(reviews, r"\bFRESH-EYES\b", f"FRESH-EYES REVIEW: PASS {head}", formal=True)
+        if review:
+            row = review[1]
+            if (row.get("commit_id") != head or row.get("state") not in ("COMMENTED", "APPROVED")
+                    or app(row) not in (None, CHATGPT) or not unedited_review(row)):
+                review = None
+    if not review:
+        return None, f"#{number} has no valid independent review on {head}"
+    reviewed, evidence = review
+    play = verdict([c for c in comments if app(c) == CHATGPT],
+                   r"\bVig\b[^\n]*(?:\bRELEASE\b|\bHOLD\b|\bFAIL\b|\bPARTIAL\b)",
+                   f"Vig RELEASE PASS {head}, review {evidence['id']}")
+    if not play or play[0] <= reviewed:
+        return None, f"#{number} needs a later Vig release verdict naming {head} and review {evidence['id']}"
+    return [f"pull request: #{number} at {head}, opened through {opened}",
+            f"review: PASS {evidence['html_url']}", f"Vig: RELEASE PASS {play[1]['html_url']}",
             f"merged code: exactly the reviewed code, tree {tree}"], ""
 
 

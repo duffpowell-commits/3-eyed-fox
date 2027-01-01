@@ -24,7 +24,17 @@ F
 cat > "$T/bin/butler" <<'F'
 #!/bin/sh
 if [ "$1" = fetch ]; then cp -r "$T/held_${2##*:}" "$3"; [ ! -e "$T/rot" ] || echo x > "$3/rot"; exit; fi
-if [ "$1" = status ]; then f="$T/hidden_${2##*:}"; [ -e "$T/blind" ] || [ ! -e "$f" ] || echo "| ${2##*:} | #1 | #2 | $(cat "$f") |"; exit; fi
+if [ "$1" = status ]; then
+  [ "$3" = --json ] || exit 2
+  c=${2##*:}; f="$T/hidden_$c"
+  if [ -e "$T/status_$c" ]; then cat "$T/status_$c"; [ ! -e "$T/error" ]; exit; fi
+  channels='[]'
+  if [ -e "$f" ] && [ ! -e "$T/blind" ]; then
+    channels=$(printf '[{"name":"%s","head":{"state":"completed","userVersion":"%s"}}]' "$c" "$(cat "$f")")
+  fi
+  printf '{"type":"result","value":{"target":"%s","channels":%s}}\n' "${2%:*}" "$channels"
+  exit
+fi
 c=${3##*:}
 [ ! -e "$T/fail_$c" ] || exit 1
 echo "$c $5 ${6:-}" >> "$T/log"; rm -rf "$T/held_$c"; cp -r "$2" "$T/held_$c"
@@ -32,11 +42,24 @@ if [ -n "${6:-}" ]; then echo "$5" > "$T/hidden_$c"; else echo "$5" > "$T/$c"; f
 F
 chmod +x "$T/bin/curl" "$T/bin/butler"
 push() { PATH="$T/bin:$PATH" WAIT=0 TRIES=2 "$here/push_itch.sh" "${1:-pirate-rpg}" "$T/b"; }
-state() { rm -f "$T/html5" "$T/android" "$T/log" "$T/down" "$T"/fail_* "$T/asked" "$T/flip" "$T/blind" "$T/rot" "$T"/hidden_*; rm -rf "$T"/held_*; cp -r "$T/b/web" "$T/held_html5"; cp -r "$T/b/android" "$T/held_android"; [ -z "$1" ] || echo "$1" > "$T/html5"; [ -z "$2" ] || echo "$2" > "$T/android"; }
+state() { rm -f "$T/html5" "$T/android" "$T/log" "$T/down" "$T"/fail_* "$T/asked" "$T/flip" "$T/blind" "$T/rot" "$T"/hidden_* "$T"/status_* "$T/error"; rm -rf "$T"/held_*; cp -r "$T/b/web" "$T/held_html5"; cp -r "$T/b/android" "$T/held_android"; [ -z "$1" ] || echo "$1" > "$T/html5"; [ -z "$2" ] || echo "$2" > "$T/android"; }
 log() { [ -e "$T/log" ] && cat "$T/log" || echo "no pushes"; }
+empty='{"type":"result","value":{"target":"3-eyedfox/pirate-rpg","channels":[]}}'
+for data in '' 'oops 0.1.70' '{}' '{"type":"error"}' '{"type":"result","value":{"target":"wrong","channels":[]}}' \
+    '{"type":"result","value":{"target":"3-eyedfox/pirate-rpg"}}' '{"type":"result","value":{"target":"3-eyedfox/pirate-rpg","channels":[{"name":"android","pending":{}}]}}'; do
+  state 0.1.70 ""; echo "$data" > "$T/status_android"
+  is "unknown status stops preflight" "cannot verify hidden android" 1 push
+  is "  web untouched" "no pushes" 0 log
+done
+state 0.1.70 ""; echo "$empty" > "$T/status_android"; : > "$T/error"
+is "nonzero status even with empty result" "cannot verify hidden android" 1 push
+is "  web untouched" "no pushes" 0 log
+state "" ""; echo 0.1.71junk > "$T/hidden_html5"
+is "malformed hidden version" "cannot verify hidden html5" 1 push
+is "  no mutation" "no pushes" 0 log
 state "" "";           is "first upload waits hidden" "WAITING: still hidden on itch: html5 android" 3 push; is "  and passes --hidden" "html5 0.1.75 --hidden" 0 log
 rm "$T/log";           is "  a repeat still waits" "WAITING" 3 push; is "  and pushes nothing" "no pushes" 0 log
-echo 0.1.80 > "$T/hidden_html5"; is "  a newer hidden build is never replaced by an older one" "a newer html5 build, 0.1.80, waits hidden" 1 push; echo 0.1.75 > "$T/hidden_html5"
+echo 0.1.80 > "$T/hidden_html5"; is "  a newer hidden build is never replaced by an older one" "a newer html5 build, 0.1.80, waits hidden" 1 push; is "  no downgrade" "no pushes" 0 log; echo 0.1.75 > "$T/hidden_html5"
 echo 0.1.75 | tee "$T/html5" > "$T/android"; is "  until it is shown" "android: already 0.1.75" 0 push
 state "" 0.1.70;       is "one channel new, one known" "WAITING: still hidden on itch: html5." 3 push; is "  the known one is updated" 0.1.75 0 cat "$T/android"
 state "" 0.1.70;       is "  and says which is which" "result html5: hidden" 3 push
@@ -50,6 +73,7 @@ state 0.1.70 0.1.80;   is "refused if only android is newer" "newer than 0.1.75"
 state 0.1.70 0.1.70; : > "$T/down";         is "itch unreachable" "Nothing was uploaded" 1 push; is "  pushes nothing" "no pushes" 0 log
 state 0.1.70 0.1.70; : > "$T/fail_android"; is "android fails after web" "Already uploaded in this run: html5" 1 push
 rm "$T/fail_android";                       is "  repeat finishes it" "android: itch has 0.1.75, every file matches" 0 push; is "  without web again" "html5: already 0.1.75" 0 push
+state 0.1.70 0.1.70; : > "$T/fail_html5"; is "failed push leaves state uncertain" "Live state is unverified" 1 push
 state "" ""; : > "$T/blind"; is "hidden upload that can't be read back" "itch doesn't show 0.1.75" 1 push
 state 0.1.70 0.1.70; echo '{"latest":"0.1.90"}' > "$T/flip"; is "newer build lands meanwhile" "newer than 0.1.75" 1 push; is "  pushes nothing" "no pushes" 0 log
 state 0.1.70 0.1.70; echo 'oops' > "$T/flip"; is "itch stops answering meanwhile" "can't tell" 1 push; is "  pushes nothing" "no pushes" 0 log
