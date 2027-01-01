@@ -9,7 +9,7 @@ on:
       game:
         description: Game
         type: choice
-        options: [the-devil-you-owe, no-one-owns-tomorrow, lethemoor]
+        options: [the-devil-you-owe, no-one-owns-tomorrow, lethemoor, pirate-rpg]
       receipt:
         description: Receipt of the reviewed build. Empty = check only. Filled = this goes live on itch.io
         type: string
