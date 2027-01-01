@@ -1,40 +1,59 @@
 #!/bin/sh
-# Downloads a game's newest public build and prints a receipt that names exactly those files.
+# Downloads a game's newest public build and prints a receipt that names exactly those files. Uploads nothing.
 # The APK comes from its repo's dev release. Web files come from the repo's gh-pages branch, or from a web zip on the
-# same release for a repo without one. Stops if they aren't one build.
-# Usage: tools/fetch_build.sh <itch page name> <new output folder>      Needs gh (GH_TOKEN), git and jq.
+# same release for a repo without one. Every file must have been published by the one green main build that
+# version.json names, so a file left over from an older build stops it.
+# Usage: tools/fetch_build.sh <itch page name> <new output folder>      Needs gh (GH_TOKEN), git, jq, aapt, apksigner.
 set -eu
-webzip=
+stop() { echo "STOP: $*"; exit 1; }
+studio=f46723eedc1833de9f170584e254547ce15e37c171559317454d3b55d9497a27 # the signing key every game shares, except Lethemoor
+webzip= key=$studio
 case "$1" in
-  the-devil-you-owe) repo=hunter ;;
-  no-one-owns-tomorrow) repo=chaosisthemotheroforder ;;
-  lethemoor) repo=lethemoor ;;
-  pirate-rpg) repo=pirate-rpg; webzip=pirate-rpg_web.zip ;; # Salt & Articles
-  *) echo "STOP: no build source for $1"; exit 1 ;;
+  the-devil-you-owe) repo=hunter package=com.duffpowell.hunter ;;
+  no-one-owns-tomorrow) repo=chaosisthemotheroforder package=com.duffpowell.chaosisthemotheroforder ;;
+  lethemoor) repo=lethemoor package=com.duffpowell.lethemoor key=de71980e26b27b9a29c4857f92ebc4469d20bd544394d4b5fa7732fe9cdbe1ff ;;
+  pirate-rpg) repo=pirate-rpg package=com.duffpowell.piraterpg webzip=pirate-rpg_web.zip ;; # Salt & Articles
+  *) stop "no build source for $1" ;;
 esac
 api=repos/duffpowell-commits/$repo
 out=$2
-[ ! -e "$out" ] || { echo "STOP: $out already exists"; exit 1; }
+[ ! -e "$out" ] || stop "$out already exists"
 mkdir -p "$out/android"
 
-# One look at the release, then everything is checked against it. The game repos upload version.json last, so a file
-# newer than version.json means an upload is still going on.
+# One look at the release, then everything is checked against it.
 release=$(gh api "$api/releases/tags/dev")
-field() { echo "$release" | jq -er --arg n "$1" --arg f "$2" '.assets[] | select(.name == $n) | .[$f] | tostring'; }
+field() { printf '%s\n' "$release" | jq -er --arg n "$1" --arg f "$2" '.assets[] | select(.name == $n) | .[$f] | tostring'; }
 get() { # asset name, file: download it and check it against the digest GitHub recorded
-  gh api -H "Accept: application/octet-stream" "$api/releases/assets/$(field "$1" id)" > "$2" || { echo "STOP: $1 was replaced during the download. Try again in a few minutes."; exit 1; }
-  [ "sha256:$(sha256sum "$2" | cut -d' ' -f1)" = "$(field "$1" digest)" ] || { echo "STOP: $1 doesn't match its digest."; exit 1; }
+  gh api -H "Accept: application/octet-stream" "$api/releases/assets/$(field "$1" id)" > "$2" || stop "$1 was replaced during the download. Try again in a few minutes."
+  [ "sha256:$(sha256sum "$2" | cut -d' ' -f1)" = "$(field "$1" digest)" ] || stop "$1 doesn't match its digest."
 }
-for f in "$repo.apk" $webzip; do
-  late=$(jq -n --arg a "$(field "$f" updated_at)" --arg v "$(field version.json updated_at)" '$a > $v')
-  [ "$late" = false ] || { echo "STOP: $f is newer than version.json, so a release is still uploading. Try again in a few minutes."; exit 1; }
-done
 get version.json "$out/version.json"
 code=$(jq -er .code "$out/version.json")
-short=$(jq -er '.sha[0:7]' "$out/version.json")
+source=$(gh api "$api/commits/$(jq -er .sha "$out/version.json")" --jq .sha)
+
+# The build that made it: a green run of build.yml on main, for that commit and that build number.
+run=$(gh api "$api/actions/workflows/build.yml/runs?head_sha=$source&branch=main&event=push&status=success" |
+  jq -c --argjson n "$code" '[.workflow_runs[] | select(.run_number == $n)][0] // empty')
+[ -n "$run" ] || stop "no green main build $code for $source. It may still be running, so try again in a few minutes."
+from=$(printf "%s\n" "$run" | jq -r .run_started_at) to=$(printf "%s\n" "$run" | jq -r .updated_at)
+during() { # what, time (UTC, like GitHub writes it): stops unless build $code published it
+  ok=$(jq -n --arg t "$2" --arg a "$from" --arg b "$to" '$t >= $a and $t <= $b')
+  [ "$ok" = true ] || stop "$1 was not published by build $code (it is from $2, the build ran $from to $to)."
+}
+for f in version.json "$repo.apk" $webzip; do during "$f" "$(field "$f" updated_at)"; done
+
 apk="$out/android/$1-$code.apk"
 get "$repo.apk" "$apk"
-unzip -tqq "$apk"
+info=$(aapt dump badging "$apk" 2>/dev/null) || true # it gives up on one odd attribute after printing the package line
+echo "$info" | grep -q "^package: name='$package' versionCode='$code' " || stop "the APK is not $package build $code: $(echo "$info" | head -1)"
+signer=$(apksigner verify --print-certs "$apk" 2>/dev/null | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+[ "$signer" = "$key" ] || stop "the APK is signed with another key: ${signer:-none}"
+manifest=$(aapt dump xmltree "$apk" AndroidManifest.xml)
+case "$manifest" in
+  *"E: application"*) ;;
+  *) stop "can't read the APK's manifest" ;;
+esac
+if echo "$manifest" | grep 'android:debuggable' | grep -qv '(type 0x12)0x0$'; then flavor="debug (test build)"; else flavor=release; fi
 
 if [ -n "$webzip" ]; then
   get "$webzip" "$out/$webzip"
@@ -42,11 +61,11 @@ if [ -n "$webzip" ]; then
   webfrom="$webzip $(sha256sum "$out/$webzip" | cut -d' ' -f1)"
 else
   git clone -q --depth 1 --branch gh-pages "https://github.com/duffpowell-commits/$repo" "$out/web"
-  webcommit=$(git -C "$out/web" rev-parse HEAD)
   web=$(git -C "$out/web" log -1 --format=%s | grep -oiE 'web build [0-9a-f]{7}' | cut -d' ' -f3)
-  [ "$web" = "$short" ] || { echo "STOP: the web build is from ${web:-nowhere} but the APK is from $short. A build may still be running, so try again in a few minutes."; exit 1; }
+  [ "$web" = "$(echo "$source" | cut -c1-7)" ] || stop "the web build is from ${web:-nowhere} but the APK is from $source. A build may still be running, so try again in a few minutes."
+  during "the web build" "$(TZ=UTC0 git -C "$out/web" log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
+  webfrom="gh-pages commit $(git -C "$out/web" rev-parse HEAD)"
   rm -rf "$out/web/.git" "$out/web/.nojekyll"
-  webfrom="commit $webcommit"
 fi
 test -s "$out/web/index.html"
 
@@ -54,10 +73,12 @@ echo "0.1.$code" > "$out/version"
 {
   echo "game: $1"
   echo "build: $code"
-  echo "source: $repo $(gh api "$api/commits/$short" --jq .sha)"
+  echo "source: $repo $source"
+  echo "made by: $(printf "%s\n" "$run" | jq -r .html_url)"
   echo "web from: $webfrom"
   echo "web digest: $(cd "$out/web" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)"
+  echo "apk: $package, $flavor"
   echo "apk digest: $(sha256sum "$apk" | cut -d' ' -f1)"
 } > "$out/receipt.txt"
-echo "receipt: $(sha256sum "$out/receipt.txt" | cut -c1-16)" | tee "$out/receipt.id"
+echo "receipt: $(sha256sum "$out/receipt.txt" | cut -d' ' -f1)" | tee "$out/receipt.id"
 cat "$out/receipt.txt"
