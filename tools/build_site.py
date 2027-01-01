@@ -10,11 +10,12 @@ Without --first, a live site that doesn't answer with its builds.json stops ever
 """
 import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from pathlib import Path
+import game_config
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = Path(os.environ.get("OUT", ROOT / "_site"))
 LIVE = os.environ.get("SITE_URL", "https://3idfoxstudios.com")
-GITHUB = os.environ.get("GAMES_URL", "https://github.com/duffpowell-commits")
+GITHUB = os.environ.get("GAMES_URL", "https://github.com")
 WAIT = int(os.environ.get("WAIT", 15))
 
 
@@ -24,10 +25,7 @@ def stop(why):
 
 def games():
     """[(page, repo, site folder)] for the games that have a playable copy on the site."""
-    rows = [[c.strip() for c in l.split("|")] for l in (ROOT / "games.txt").read_text().splitlines() if l.strip() and l[0] != "#"]
-    if any(len(r) != 7 or not all(r) for r in rows):
-        stop("a line in games.txt doesn't have its seven columns")
-    return [(r[0], r[1], r[6]) for r in rows if r[6] != "-"]
+    return [(g.page, g.github, g.site) for g in game_config.games().values() if g.site != "-"]
 
 
 def get(path):

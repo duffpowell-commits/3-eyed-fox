@@ -38,6 +38,14 @@ GitHub identifies the app on issue comments. It cannot distinguish people sharin
 
 The phone artifact must contain the regular file `<repo>.apk` at its root. Only that file reaches staging. Hunter's release and developer builds share an ID and signer, so a debug build in the player slot stops the run. The other games keep their existing Android policies.
 
+## Game repository owners
+
+The first seven columns of `games.txt` keep their original meanings. Omit the eighth column to use `DEFAULT_OWNER` in `tools/game_config.py`. To route one game separately, append ` | owner-name` to that row. Use only a GitHub owner name. Keep the repository column as the bare repository name so the player APK filename and game-specific checks stay the same.
+
+The resolver validates the full list before returning addresses. Missing pages, duplicate page names, duplicate owner/repository pairs, conflicting site folders and unsafe values stop the operation. `python3 tools/game_config.py --list` previews page and repository pairs without contacting GitHub. For local site tests, `GAMES_URL` is the host root with the owner and repository appended.
+
+This setting only selects a game repository. It grants no access and does not change the trusted studio login, reviewer apps, site repository, itch account or release rules. A transfer and its permissions require separate authorization.
+
 ## Adding a game
 Add one line to `games.txt`. Its build has to keep its release web files and its phone app as run artifacts. Then add `site_hook.yml` and the secret to its repo.
 
