@@ -18,15 +18,20 @@ if [ "$rule" = clean ] && ! grep -q '^apk: .*, release$' "$dir/receipt.txt"; the
   list="html5:web"
   echo "android: left alone. Build $want's phone app is a debug (test) build, and this page only takes clean ones."
 fi
-live() {
-  response=$(curl -fsS --retry 3 "https://api.itch.io/wharf/latest?target=$target&channel_name=$1") || return 1
-  printf '%s\n' "$response" | jq -esr '
+# A missing channel is a specific HTTP 404. Keep the transport result,
+# final HTTP code and JSON body separate, including across curl retries.
+live() (
+  body=$(mktemp) || return 1
+  trap 'rm -f "$body"' 0
+  code=$(curl -sS --retry 3 -o "$body" -w '%{http_code}' \
+    "https://api.itch.io/wharf/latest?target=$target&channel_name=$1") || return 1
+  jq -esr --arg code "$code" '
     select(length == 1) | .[0] | select(type == "object")
-    | if .errors == ["invalid channel"] and (has("latest") | not) then "none"
-      elif (has("errors") | not) then
+    | if $code == "404" and . == {"errors":["invalid channel"]} then "none"
+      elif $code == "200" and keys == ["latest"] then
         .latest | strings | select(test("^0[.]1[.](0|[1-9][0-9]*)\\z"))
-      else empty end' 2>/dev/null
-}
+      else empty end' "$body" 2>/dev/null
+)
 # Butler 15.32.0 emits a result event even for a missing channel. Never
 # confuse a failed command, a pending build or a partial response with [].
 # channelToJSON omits pending for nil in this version. Explicit null is

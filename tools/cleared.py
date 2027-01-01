@@ -76,12 +76,23 @@ def timestamp(value):
         return None
 
 
-def verdict(rows, marker, expected, formal=False):
+def verdict_line(line, role):
+    """Only first-line headings and role-led stops supersede prior receipts."""
+    heading = {"Vig": r"Vig\s+RELEASE\b", "Claude": r"Claude\s+REVIEW\b",
+               "Codex": r"(?:FINAL\s+)?FRESH-EYES\b"}[role]
+    line = line.lstrip(" \t*>#_-•\u0060")
+    if re.match(heading, line, re.I):
+        return True
+    return (re.match(rf"{role}\b", line, re.I)
+            and re.search(r"\b(?:HOLD|FAIL|PARTIAL)\b", line))
+
+
+def verdict(rows, role, expected, formal=False):
     """Keep malformed and edited verdicts in the ordering. Never fall back to an older PASS."""
     candidates = []
     for row in rows:
         body = row.get("body") or ""
-        if not re.match(marker, body.split("\n", 1)[0], re.I):
+        if not verdict_line(body.split("\n", 1)[0], role):
             continue
         created = timestamp(row.get("submitted_at" if formal else "created_at"))
         updated = timestamp(row.get("updated_at", row.get("submitted_at") if formal else None))
@@ -123,21 +134,7 @@ def writers(message):
     return names
 
 
-def main_update(api, row, previous, merged, head, branch):
-    """Only a verified GitHub main update can omit a writer. Check topology against frozen premerge main."""
-    parents = row.get("parents", [])
-    merge_parents = merged.get("parents", [])
-    if (len(parents) != 2 or not previous or parents[0]["sha"] != previous
-            or len(merge_parents) != 2 or merge_parents[1]["sha"] != head
-            or (row.get("committer") or {}).get("login") != "web-flow"
-            or row["commit"].get("verification", {}).get("verified") is not True
-            or not branch or row["commit"]["message"].strip() != f"Merge branch 'main' into {branch}"):
-        return False
-    incoming, base = parents[1]["sha"], merge_parents[0]["sha"]
-    return incoming == base or gh(f"{api}/compare/{incoming}...{base}")["status"] == "ahead"
-
-
-def consistent_writers(api, number, opened, head, merged):
+def consistent_writers(api, number, opened, head):
     detail = gh(f"{api}/pulls/{number}")
     count = detail.get("commits")
     # GitHub caps this endpoint at 250. Never classify a truncated history.
@@ -147,19 +144,14 @@ def consistent_writers(api, number, opened, head, merged):
     if len(commits) != count or len({c["sha"] for c in commits}) != count or commits[-1]["sha"] != head:
         return False
     expected = "claude" if opened == CLAUDE else "codex"
-    previous = None
+    allowed = {STUDIO, "claude"} if opened == CLAUDE else {STUDIO, CHATGPT, CHATGPT + "[bot]"}
     for row in commits:
-        names = writers(row["commit"]["message"])
-        if names:
-            if names != {expected}:
-                return False
-            # Cross-check the GitHub identities where they distinguish the apps.
-            allowed = {STUDIO, "claude"} if opened == CLAUDE else {STUDIO, CHATGPT, CHATGPT + "[bot]"}
-            if any((row.get(k) or {}).get("login") not in allowed for k in ("author", "committer")):
-                return False
-        elif not main_update(api, row, previous, merged, head, detail["head"]["ref"]):
+        # Even a verified GitHub merge may include manual conflict resolution.
+        # Neither a shared login nor the merge's subject identifies that writer.
+        if writers(row["commit"]["message"]) != {expected}:
             return False
-        previous = row["sha"]
+        if any((row.get(k) or {}).get("login") not in allowed for k in ("author", "committer")):
+            return False
     return True
 
 
@@ -185,15 +177,15 @@ def cleared(repo, source):
     if merged["tree"]["sha"] != tree:
         return None, f"#{number} was merged onto a newer main, so the merged code isn't exactly what was reviewed"
     comments = studio(every(f"{api}/issues/{number}/comments"))
-    if not consistent_writers(api, number, opened, head, merged):
+    if not consistent_writers(api, number, opened, head):
         return None, f"#{number} has a writer transfer or unclear authorship"
     if opened == CHATGPT:
         review = verdict([c for c in comments if app(c) == CLAUDE],
-                         r"[\s*>#_-]*Claude\s+(?:REVIEW|HOLD|FAIL|PARTIAL)\b",
+                         "Claude",
                          f"Claude REVIEW PASS {head}")
     else:
         reviews = studio(every(f"{api}/pulls/{number}/reviews"))
-        review = verdict(reviews, r"[\s*>#_-]*(?:FINAL\s+)?FRESH-EYES\b", f"FRESH-EYES REVIEW: PASS {head}", formal=True)
+        review = verdict(reviews, "Codex", f"FRESH-EYES REVIEW: PASS {head}", formal=True)
         if review:
             row = review[1]
             if (row.get("commit_id") != head or row.get("state") not in ("COMMENTED", "APPROVED")
@@ -203,7 +195,7 @@ def cleared(repo, source):
         return None, f"#{number} has no valid independent review on {head}"
     reviewed, evidence = review
     play = verdict([c for c in comments if app(c) == CHATGPT],
-                   r"[\s*>#_-]*Vig\s+(?:RELEASE\b|(?:scoped\s+)?(?:HOLD|FAIL|PARTIAL)\b)",
+                   "Vig",
                    f"Vig RELEASE PASS {head}, review {evidence['id']}")
     if not play or play[0] <= reviewed:
         return None, f"#{number} needs a later Vig release verdict naming {head} and review {evidence['id']}"

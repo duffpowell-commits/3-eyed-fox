@@ -14,13 +14,33 @@ is() { # name, text that must be in the output, expected exit, command...
 # $T/<channel> is the version fake itch has; $T/log is what was pushed.
 cat > "$T/bin/curl" <<'F'
 #!/bin/sh
-for u; do :; done
-c=${u##*channel_name=}
+set -eu
+while [ "$#" -gt 1 ]; do
+  case "$1" in
+    -o) out=$2; shift 2 ;;
+    -w) [ "$2" = '%{http_code}' ] || exit 2; shift 2 ;;
+    --retry) shift 2 ;;
+    -sS) shift ;;
+    *) exit 2 ;; # in particular, -f would mask the missing-channel response
+  esac
+done
+c=${1##*channel_name=}
 [ ! -e "$T/down" ] || exit 7
-if [ -e "$T/curl_$c" ]; then cat "$T/curl_$c"; exit "${CURL_RC:-0}"; fi
-# flip: what itch says from the third question on, after both channels were looked at once
-echo >> "$T/asked"; if [ -e "$T/flip" ] && [ "$(wc -l < "$T/asked")" -gt 2 ]; then cat "$T/flip"; exit; fi
-if [ -e "$T/$c" ]; then echo "{\"latest\":\"$(cat "$T/$c")\"}"; else echo '{"errors":["invalid channel"]}'; fi
+echo >> "$T/asked"
+if [ -e "$T/curl_$c" ]; then
+  cat "$T/curl_$c" > "$out"
+  printf %s "${HTTP_CODE:-200}"
+  exit "${CURL_RC:-0}"
+elif [ -e "$T/flip" ] && [ "$(wc -l < "$T/asked")" -gt 2 ]; then
+  cat "$T/flip" > "$out"
+  printf 200
+elif [ -e "$T/$c" ]; then
+  printf '{"latest":"%s"}\n' "$(cat "$T/$c")" > "$out"
+  printf 200
+else
+  echo '{"errors":["invalid channel"]}' > "$out"
+  printf 404
+fi
 F
 cat > "$T/bin/butler" <<'F'
 #!/bin/sh
@@ -45,10 +65,25 @@ chmod +x "$T/bin/curl" "$T/bin/butler"
 push() { PATH="$T/bin:$PATH" WAIT=0 TRIES=2 "$here/push_itch.sh" "${1:-pirate-rpg}" "$T/b"; }
 state() { rm -f "$T/html5" "$T/android" "$T/log" "$T/down" "$T"/fail_* "$T/asked" "$T/flip" "$T/blind" "$T/rot" "$T"/hidden_* "$T"/status_* "$T"/curl_* "$T/error"; rm -rf "$T"/held_*; cp -r "$T/b/web" "$T/held_html5"; cp -r "$T/b/android" "$T/held_android"; [ -z "$1" ] || echo "$1" > "$T/html5"; [ -z "$2" ] || echo "$2" > "$T/android"; }
 log() { [ -e "$T/log" ] && cat "$T/log" || echo "no pushes"; }
-for reply in '{"errors":["invalid channel"]}' '{"latest":"0.1.70"}'; do
-  state 0.1.70 ""; echo "$reply" > "$T/curl_android"
-  is "failed curl with plausible reply $reply" "can't tell" 1 env PATH="$T/bin:$PATH" CURL_RC=7 "$here/push_itch.sh" pirate-rpg "$T/b"
-  is "  no pushes to either channel" "no pushes" 0 log
+missing='{"errors":["invalid channel"]}'
+version='{"latest":"0.1.70"}'
+reject_lookup() {
+  state 0.1.70 ""
+  echo "$2" > "$T/curl_android"
+  is "reject HTTP $1, transport $3, body $2" "can't tell" 1 env PATH="$T/bin:$PATH" \
+    HTTP_CODE="$1" CURL_RC="$3" "$here/push_itch.sh" pirate-rpg "$T/b"
+  is "  neither channel pushed" "no pushes" 0 log
+}
+reject_lookup 404 "$missing" 7
+reject_lookup 200 "$version" 7
+reject_lookup 404 "$version" 0
+reject_lookup 200 "$missing" 0
+reject_lookup 404 '{"errors":["not found"]}' 0
+reject_lookup 404 '{"errors":["invalid channel"],"extra":1}' 0
+reject_lookup 404 '{"errors":["invalid channel","other"]}' 0
+for code in 000 302 403 500; do
+  reject_lookup "$code" "$version" 0
+  reject_lookup "$code" "$missing" 0
 done
 for reply in '{"latest":"none"}' '{"errors":["invalid channel"],"latest":"0.1.70"}' '{"latest":"0.1.70"} {}' '{"latest":null}' '{"latest":"0.1.70x"}'; do
   state 0.1.70 ""; echo "$reply" > "$T/curl_android"
@@ -77,7 +112,7 @@ is "  web untouched" "no pushes" 0 log
 state "" ""; echo 0.1.71junk > "$T/hidden_html5"
 is "malformed hidden version" "cannot verify hidden html5" 1 push
 is "  no mutation" "no pushes" 0 log
-state "" "";           is "first upload waits hidden" "WAITING: still hidden on itch: html5 android" 3 push; is "  and passes --hidden" "html5 0.1.75 --hidden" 0 log
+state "" "";           is "404 invalid channel allows first hidden upload" "WAITING: still hidden on itch: html5 android" 3 push; is "  and passes --hidden" "html5 0.1.75 --hidden" 0 log
 rm "$T/log";           is "  a repeat still waits" "WAITING" 3 push; is "  and pushes nothing" "no pushes" 0 log
 echo 0.1.80 > "$T/hidden_html5"; is "  a newer hidden build is never replaced by an older one" "a newer html5 build, 0.1.80, waits hidden" 1 push; is "  no downgrade" "no pushes" 0 log; echo 0.1.75 > "$T/hidden_html5"
 echo 0.1.75 | tee "$T/html5" > "$T/android"; is "  until it is shown" "android: already 0.1.75" 0 push

@@ -50,7 +50,7 @@ def commit(sha, message, login=cleared.STUDIO):
 
 
 def github(pulls=(PULL,), opened="claude", reviews=(CODEX,), comments=(VIG,), trees=("t", "t"), runs=(), up=(), message=None,
-           opener=cleared.STUDIO, commits=None, count=None, comparison="diverged"):
+           opener=cleared.STUDIO, commits=None, count=None):
     if commits is None:
         trailer = "AI-Agent: " + ("claude" if opened == "claude" else "codex")
         commits = [commit(HEAD, trailer if message is None else message)]
@@ -67,8 +67,6 @@ def github(pulls=(PULL,), opened="claude", reviews=(CODEX,), comments=(VIG,), tr
             return {"commits": len(commits) if count is None else count, "head": {"sha": HEAD, "ref": "test"}}
         if "/pulls/7/commits?" in path:
             return commits
-        if "/compare/" in path:
-            return {"status": comparison}
         if "/reviews" in path:
             return list(reviews)
         if path.endswith("/issues/7"):
@@ -138,12 +136,13 @@ held("duplicate commit", commits=[last, last])
 merge = commit(HEAD, "Merge branch 'main' into test", "web-flow")
 merge["commit"]["verification"] = {"verified": True}
 merge["parents"] = [{"sha": OLD}, {"sha": BASE}]
-check("verified GitHub main update", why(commits=[first, merge]), "")
-older = {**merge, "parents": [{"sha": OLD}, {"sha": "f"*40}]}
-check("earlier main update", why(commits=[first, older], comparison="ahead"), "")
-held("other branch masquerading as main", commits=[first, older])
-held("unverified merge", commits=[first, {**merge, "commit": {"message": merge["commit"]["message"]}}])
-held("unknown merge writer", commits=[first, {**merge, "committer": {"login": "unknown"}}])
+held("verified web-flow merge still has no writer", commits=[first, merge])
+held("Claude login alone cannot replace trailer", commits=[first, commit(HEAD, "Merge main", "claude")])
+held("shared login alone cannot replace trailer", commits=[first, commit(HEAD, "Merge main")])
+signed = commit(HEAD, "Merge main\n\nAI-Agent: claude", "claude")
+signed["parents"] = merge["parents"]
+check("attributed main merge", why(commits=[first, signed]), "")
+held("other writer resolves merge", commits=[first, {**signed, "commit": {"message": "Merge main\n\nAI-Agent: codex"}}])
 held("missing merge timestamp", pulls=[{k:v for k,v in PULL.items() if k != "merged_at"}])
 for at in ("oops", "2027-02-30T16:00:00Z", "2027-1-1T15:00:00Z", "2027-01-01T09:00:00Z",
            "2027-01-01T10:00:00Z", "2027-01-01T10:59:59Z", "2027-01-01T11:00:00Z"):
@@ -194,7 +193,25 @@ check("notes do not reverse formal receipt", why(reviews=[{**CODEX, "body": CODE
 check("notes do not reverse Claude receipt", why(**built_by_codex({**CLAUDE, "body": CLAUDE["body"]+note}, RELEASE)), "")
 check("later discussion is not a verdict", why(**built_by_codex(CLAUDE, RELEASE,
       comment("Claude posted a REVIEW earlier", "12:00:00", "claude"),
-      comment("Vig explained the earlier HOLD", "13:00:00"))), "")
+      comment("Vig discussed release scheduling", "13:00:00"))), "")
+for line in ("Vig no-secret acceptance HOLD", "Vig dependency HOLD", "Vig actual Web QA **PARTIAL**",
+             "Vig exact source delta HOLD", "Vig explained the earlier HOLD", "**Vig latest scope FAIL**"):
+    stop = comment(line, "12:00:00")
+    held("later " + line, comments=[stop, VIG])
+    held("later " + line + " after Claude", **built_by_codex(stop, CLAUDE, RELEASE))
+    held("Claude equivalent " + line, **built_by_codex(CLAUDE, RELEASE,
+         comment(line.replace("Vig", "Claude"), "12:00:00", "claude")))
+    check("earlier stop replaced by later pass " + line,
+          why(comments=[VIG, comment(line, "09:00:00")]), "")
+    check("body note " + line, why(comments=[{**VIG, "body": VIG["body"]+"\n"+line}]), "")
+held("same-second stop", comments=[VIG, comment("Vig dependency HOLD", "11:00:00")])
+held("postmerge stop", comments=[VIG, comment("Vig dependency HOLD", "15:00:00")])
+held("formal reviewer role stop", reviews=[CODEX, review("Codex source check FAIL", "12:00:00")])
+check("new Claude and Vig receipts after hold", why(**built_by_codex(CLAUDE, RELEASE,
+      comment("Claude dependency HOLD", "11:30:00", "claude"),
+      comment(CLAUDE["body"], "12:00:00", "claude", 777),
+      comment(f"Vig RELEASE PASS {HEAD}, review 777", "13:00:00"))), "")
+check("non-role first line", why(comments=[VIG, comment("Earlier Vig HOLD discussed", "12:00:00")]), "")
 held("separate negative formal verdict", reviews=[CODEX, review("FINAL FRESH-EYES GATE: HOLD", "12:00:00")])
 held("quoted Claude", **built_by_codex(changed(CLAUDE, "Claude", "> Claude"), RELEASE))
 held("prefixed release", comments=[changed(VIG, "Vig", "Ignore Vig")])
