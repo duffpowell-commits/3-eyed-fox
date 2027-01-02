@@ -49,6 +49,16 @@ section{padding-block:3rem;border-bottom:1px solid var(--line)}
 .card .maker{color:var(--c);font:600 .85rem system-ui,sans-serif;margin:-.55rem 0 .8rem}
 .card h4{margin:1rem 0 0;color:var(--gold);font-size:1rem}
 .card h4+p{margin-top:.2rem}
+.mute{color:var(--mute)}
+#talk h3{font-size:1.25rem;margin:2rem 0 .25rem}
+#talk .mute{margin:0 0 1rem;max-width:40rem}
+.talk-games{list-style:none;margin:0 0 1rem;padding:0;display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(18.75rem,100%),1fr))}
+.talk-games a{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:52px;padding:.5rem 1rem;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--cream);text-decoration:none;font-weight:700}
+.talk-games a:hover{border-color:var(--gold)}
+.talk-games span{color:var(--gold);font:600 .875rem system-ui,sans-serif}
+.talk-box{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:1.5rem 1rem;margin-bottom:1rem}
+#talk-thread{flex:1 0 100%;min-width:0}
+#talk-thread iframe{width:100%;border:0}
 .shots{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr));margin-top:1rem}
 form{display:flex;flex-wrap:wrap;gap:.6rem;max-width:32rem}
 input[type=email]{flex:1 1 14rem;min-height:52px;padding:0 1rem;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--cream);font-size:1rem}
