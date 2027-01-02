@@ -53,6 +53,22 @@ section{padding-block:3rem;border-bottom:1px solid var(--line)}
 form{display:flex;flex-wrap:wrap;gap:.6rem;max-width:32rem}
 input[type=email]{flex:1 1 14rem;min-height:52px;padding:0 1rem;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--cream);font-size:1rem}
 .small{font-size:.85rem;color:var(--mute)}
+/* Origin stories: a short group chat per game, in site/stories/. */
+.story{max-width:38rem;padding-block:1.5rem 3rem}
+.story h1{font-size:clamp(1.9rem,8.4vw,3rem);margin-top:.8rem}
+.story .lede{color:var(--mute);margin:.3rem 0 1rem}
+.beat{max-width:30rem;margin:1.4rem auto .9rem;text-align:center;color:var(--mute);font-size:.95rem;text-wrap:balance}
+.beat b{display:block;color:var(--gold);font:700 .72rem system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+.msg{display:flex;gap:.6rem;align-items:flex-end;max-width:92%;margin:.55rem 0}
+.msg img{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid var(--line)}
+.msg>div{background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:.5rem .8rem}
+.msg b{font:700 .78rem system-ui,sans-serif;color:var(--c,var(--gold))}
+.msg p{margin:0;line-height:1.4}
+.msg.torque{--c:#e0a83c}.msg.blitzo{--c:#e0695a}.msg.claude{--c:#7fb0dd}.msg.draper{--c:#b79ad0}
+.msg.duff{--c:#f0a374;margin-left:auto;justify-content:flex-end}
+.msg.duff>div{background:#3a1712;border-color:#6b2f1c;border-radius:16px 16px 4px 16px}
+.fin{text-align:center;margin-top:1.8rem}
+.fin .small{margin-top:1.2rem}
 footer{padding-block:2rem;text-align:center;color:var(--mute);font-size:.85rem}
 @media(max-width:600px){.eye{aspect-ratio:16/10}}
 @media(prefers-reduced-motion:reduce){.eye img{animation:none}}

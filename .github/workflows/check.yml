@@ -20,6 +20,18 @@ jobs:
       - run: ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1 >> "$GITHUB_PATH"
       - run: tools/test_itch.sh
       - run: tools/test_fetch.sh
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q playwright==1.56.0
+      - run: tools/test_pages.py pages
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pages
+          path: pages/*.png
   dry-run:
     runs-on: ubuntu-latest
     timeout-minutes: 20
