@@ -63,7 +63,7 @@
     }
   }
   // Optional aggregate counts, using https://www.goatcounter.com/help/pixel.
-  // No remote script or page-derived labels. Only the five public landing pages.
+  // No remote script or page-derived labels. Only explicitly listed public pages.
   var endpoint = cfg.analyticsSite;
   if (endpoint !== "https://3idfoxstudios.goatcounter.com/count" ||
       location.origin !== "https://3idfoxstudios.com" || window.top !== window ||
@@ -72,7 +72,18 @@
   var path = location.pathname.replace(/\/index\.html$/, "/");
   var pages = ["/", "/play/", "/stories/total-foxup/", "/stories/wash-rinse-regret/",
                "/stories/the-devil-you-owe/"];
-  if (pages.indexOf(path) < 0) return;
+  var guides = {
+    "/games/total-foxup/": "total-foxup",
+    "/games/the-devil-you-owe/": "the-devil-you-owe",
+    "/games/rush/": "rush",
+    "/games/wash-rinse-regret/": "duff-quest",
+    "/games/no-one-owns-tomorrow/": "no-one-owns-tomorrow",
+    "/games/lethemoor/": "lethemoor",
+    "/games/salt-and-articles/": "pirate-rpg",
+    "/games/the-winter-we-keep/": "grandmas-house-rules"
+  };
+  var guide = guides[path];
+  if (!guide && pages.indexOf(path) < 0) return;
 
   function cleanVisit() {
     return !location.search && !location.href.includes("?") &&
@@ -91,8 +102,20 @@
   }
   count(path, false);
 
-  var games = ["the-devil-you-owe", "total-foxup", "rush", "duff-quest",
-               "no-one-owns-tomorrow", "lethemoor", "pirate-rpg"];
+  var games = Object.values(guides);
+  // Voluntary responses only. No cross-visit identifier or access to game saves.
+  var poll = document.querySelector(".played");
+  if (guide && poll) {
+    poll.hidden = false;
+    poll.addEventListener("click", function (ev) {
+      var button = ev.target.closest("button");
+      if (!button || !ev.isTrusted || button.disabled || !cleanVisit()) return;
+      if (button.value !== "first" && button.value !== "again") return;
+      count("reported-" + button.value + "-" + guide, true);
+      poll.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+      poll.querySelector("[role=status]").textContent = "Thanks for answering.";
+    });
+  }
   document.addEventListener("click", function (ev) {
     if (!ev.isTrusted || ev.defaultPrevented) return;
     var link = ev.target.closest("a[href]");
@@ -102,6 +125,10 @@
       return;
     }
     if (link.origin !== "https://3-eyedfox.itch.io") return;
+    if (link.pathname === "/duff-quest/purchase" && !link.hash) {
+      count("download-options-duff-quest", true);
+      return;
+    }
     var game = games.find(function (slug) { return link.pathname === "/" + slug; });
     if (!game) return;
     if (link.hash === "#comments") count("feedback-" + game, true);
