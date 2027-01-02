@@ -17,7 +17,16 @@
     box.querySelector("form").action = cfg.signupAction;
   }
   var t = cfg.talk || {}, talk = document.getElementById("studio-talk");
-  if (talk && t.repo && t.repoId && t.category && t.categoryId) {
+  // The official client includes the current URL in its widget. Never pass unrelated
+  // query fields, and let only that client handle a single sign-in return on tap.
+  var returning = /^\?giscus=[^&]+$/.test(location.search);
+  function canEmbed() {
+    return window.top === window && location.origin === "https://3idfoxstudios.com" &&
+      ["/", "/index.html"].includes(location.pathname) &&
+      (!location.search || (returning && /^\?giscus=[^&]+$/.test(location.search))) &&
+      ["", "#play", "#worlds", "#talk", "#roster", "#press", "#news"].includes(location.hash);
+  }
+  if (talk && t.repo && t.repoId && t.category && t.categoryId && canEmbed()) {
     var show = talk.querySelector("button"), thread = document.getElementById("talk-thread"), loaded = false;
     talk.hidden = false;
     var fail = function (g) {
@@ -25,7 +34,8 @@
       if (g) g.remove();
       loaded = false;
     };
-    show.addEventListener("click", function () {
+    show.addEventListener("click", function (ev) {
+      if (!ev.isTrusted || !canEmbed()) return;
       thread.hidden = !thread.hidden;
       show.setAttribute("aria-expanded", String(!thread.hidden));
       show.textContent = thread.hidden ? "Show the comments" : "Hide the comments";
@@ -39,16 +49,63 @@
       };
       for (var k in d) g.dataset[k] = d[k];
       g.src = "https://giscus.app/client.js"; g.async = true; g.crossOrigin = "anonymous";
-      g.onerror = function () { fail(g); };
+      g.referrerPolicy = "no-referrer";
+      g.onerror = function () {
+        fail(g);
+        if (returning && location.search) history.replaceState(null, "", location.pathname + "#talk");
+      };
       document.body.appendChild(g);
     });
-    // GitHub sign-in comes back here with ?giscus=...: open the box again so giscus can finish it.
-    if (new URLSearchParams(location.search).has("giscus")) { show.click(); talk.scrollIntoView(); }
+    if (returning) {
+      show.textContent = "Continue to comments";
+      talk.scrollIntoView();
+      show.focus({ preventScroll: true });
+    }
   }
-  // Not on the return from GitHub sign-in: the counter sends the whole query, and that one holds a sign-in token.
-  if (cfg.analyticsSrc && !new URLSearchParams(location.search).has("giscus")) {
-    var s = document.createElement("script"); s.async = true; s.src = cfg.analyticsSrc;
-    if (cfg.analyticsSite) s.dataset.goatcounter = cfg.analyticsSite;
-    document.body.appendChild(s);
+  // Optional aggregate counts, using https://www.goatcounter.com/help/pixel.
+  // No remote script or page-derived labels. Only the five public landing pages.
+  var endpoint = cfg.analyticsSite;
+  if (endpoint !== "https://3idfoxstudios.goatcounter.com/count" ||
+      location.origin !== "https://3idfoxstudios.com" || window.top !== window ||
+      navigator.webdriver || navigator.doNotTrack === "1" || navigator.globalPrivacyControl ||
+      typeof window.fetch !== "function") return;
+  var path = location.pathname.replace(/\/index\.html$/, "/");
+  var pages = ["/", "/play/", "/stories/total-foxup/", "/stories/wash-rinse-regret/",
+               "/stories/the-devil-you-owe/"];
+  if (pages.indexOf(path) < 0) return;
+
+  function cleanVisit() {
+    return !location.search && !location.href.includes("?") &&
+      ["", "#play", "#worlds", "#talk", "#roster", "#press", "#news"].includes(location.hash);
   }
+  // Do not register a click handler on a callback, even if sign-in later clears its URL.
+  if (!cleanVisit()) return;
+  function count(name, event) {
+    if (!cleanVisit()) return;
+    try {
+      window.fetch(endpoint + "?p=" + encodeURIComponent(name) + (event ? "&e=1" : ""), {
+        mode: "no-cors", credentials: "omit", referrerPolicy: "no-referrer",
+        cache: "no-store", keepalive: true
+      }).catch(function () {});
+    } catch (_) { /* Analytics must never interrupt navigation or play. */ }
+  }
+  count(path, false);
+
+  var games = ["the-devil-you-owe", "total-foxup", "rush", "duff-quest",
+               "no-one-owns-tomorrow", "lethemoor", "pirate-rpg"];
+  document.addEventListener("click", function (ev) {
+    if (!ev.isTrusted || ev.defaultPrevented) return;
+    var link = ev.target.closest("a[href]");
+    if (!link || link.search) return;
+    if (link.href === "https://3idfoxstudios.com/play/") {
+      count("play-the-devil-you-owe", true);
+      return;
+    }
+    if (link.origin !== "https://3-eyedfox.itch.io") return;
+    var game = games.find(function (slug) { return link.pathname === "/" + slug; });
+    if (!game) return;
+    if (link.hash === "#comments") count("feedback-" + game, true);
+    else if (link.hash === "#download" || link.hasAttribute("download")) count("download-" + game, true);
+    else if (!link.hash && !link.closest(".talk-games")) count("play-itch-" + game, true);
+  });
 })();

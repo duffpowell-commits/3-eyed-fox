@@ -1,0 +1,59 @@
+# Puts finished builds up by itself. It starts the moment a game's repo says a main build is ready: that repo puts a check mark
+# named "build ready" on this repo's newest main commit, and GitHub starts this. No timer.
+# The signal carries nothing that is trusted. Every time, this looks for itself at every game in games.txt, and hands each build that is
+# new and that review and play have cleared, by its exact run, to one_build.yml. With nothing new it ends after a few seconds.
+# Starting it by hand does the same and is safe to repeat. See docs/UPDATES.md.
+name: Put finished builds up
+on:
+  status:
+  workflow_dispatch:
+permissions:
+  contents: read
+# A newer signal may take the place of one that is still waiting its turn. Nothing is lost, since every run looks at every game.
+concurrency:
+  group: update-games
+jobs:
+  find:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.context == 'build ready' && github.event.state == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    outputs:
+      new: ${{ steps.find.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tools/find_new.py all > found.json 2> >(tee -a "$GITHUB_STEP_SUMMARY" >&2)
+          echo "new=$(jq -c .new found.json)" >> "$GITHUB_OUTPUT"
+          # A finished build that isn't cleared doesn't go up, and doesn't stay a secret either.
+          jq -c '.held[]' found.json | while read -r held; do
+            echo "$held" | jq -r '"Not cleared: \(.why)."' > why.md
+            tools/say.sh stuck "$(echo "$held" | jq -r .page)" "$(echo "$held" | jq -r .build)" why.md
+          done
+  up:
+    needs: find
+    if: needs.find.outputs.new != '[]'
+    strategy:
+      fail-fast: false # one game's trouble doesn't hold the others
+      max-parallel: 1 # the site takes one publish at a time
+      matrix:
+        game: ${{ fromJSON(needs.find.outputs.new) }}
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+      issues: write
+    uses: ./.github/workflows/one_build.yml
+    with:
+      page: ${{ matrix.game.page }}
+      run: ${{ matrix.game.run }}
+      build: ${{ matrix.game.build }}
+      site: ${{ matrix.game.site }}

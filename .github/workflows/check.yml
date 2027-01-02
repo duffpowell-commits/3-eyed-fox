@@ -1,0 +1,69 @@
+# Checks every pull request: the tools' own tests, then a full dry run with the newest real build of The Devil You Owe.
+# It publishes and uploads nothing.
+name: Check
+on:
+  pull_request:
+permissions:
+  contents: read
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/test_owners.py
+      - run: tools/test_site.py
+      - run: tools/test_cleared.py
+      - run: tools/test_go_back.sh
+      - run: ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1 >> "$GITHUB_PATH"
+      - run: tools/test_itch.sh
+      - run: tools/test_fetch.sh
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q playwright==1.56.0
+      - run: tools/test_pages.py pages
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pages
+          path: pages/*.png
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1 >> "$GITHUB_PATH"
+      - name: Every game's newest build, files proven
+        run: |
+          set -o pipefail
+          tools/find_new.py all | tee found.json
+          # Nothing goes up from here, so builds that are held or up already are tried too.
+          python3 tools/game_config.py --list | while read -r game github; do
+            run=$(jq -r --arg g "$game" '.new[] | select(.page == $g).run' found.json)
+            [ -n "$run" ] || run=$(gh api "repos/$github/actions/workflows/build.yml/runs?branch=main&event=push&status=success&per_page=10" --jq '.workflow_runs | max_by(.run_number).id')
+            echo "== $game"; tools/fetch_build.sh "$game" "$run" "builds/$game"
+          done
+      - name: Every one starts in a browser
+        run: |
+          pip install -q playwright==1.56.0 pillow==12.0.0
+          for build in builds/*; do echo "== $build"; tools/boot_check.py "$build/web" "$build.png"; done
+      - name: A build that can't start is caught
+        run: |
+          cp -r builds/the-devil-you-owe/web broken && truncate -s 20000000 broken/index.pck
+          if LOAD_SECONDS=60 PICTURE_SECONDS=40 tools/boot_check.py broken; then echo "::error::A cut-off build passed"; exit 1; fi
+      - name: The site builds with it
+        run: |
+          # Before the first publish the live site has no builds.json yet.
+          curl -fsS -o /dev/null https://3idfoxstudios.com/builds.json || first=--first
+          tools/build_site.py ${first:-} the-devil-you-owe=builds/the-devil-you-owe
+          tools/boot_check.py _site/play/devil-you-owe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: started
+          path: builds/*.png

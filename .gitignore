@@ -2,3 +2,4 @@ _site/
 _game/
 receipt.txt
 dist/
+__pycache__/
