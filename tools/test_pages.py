@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opens the home page and every story page in a real browser at phone and desktop size. Publishes nothing. Last line: PAGE TESTS PASS
+"""Opens the home page, game guides and stories in a real browser at phone and desktop size. Publishes nothing. Last line: PAGE TESTS PASS
 
 Usage: tools/test_pages.py [folder for the pictures]
 Fails on: a page that scrolls sideways, anything past the screen's edge, cut-off words, a picture that doesn't load or shows squeezed,
@@ -87,9 +87,12 @@ with sync_playwright() as p:
     if not stories:
         print("FAIL no story pages found")
         fails += 1
-    for path in [""] + [f"stories/{s.parent.name}/" for s in stories]:
+    guides = sorted(SITE.glob("games/*/index.html"))
+    if not guides:
+        sys.exit("FAIL no game guides found")
+    for path in [""] + [f"stories/{s.parent.name}/" for s in stories] + [f"games/{g.parent.name}/" for g in guides]:
         for name, size in SIZES.items():
-            found = look(browser, base, path, size, shots and shots / f"{path.strip('/').split('/')[-1] or 'home'}-{name}.png")
+            found = look(browser, base, path, size, shots and shots / f"{path.strip('/').replace('/', '-') or 'home'}-{name}.png")
             print("FAIL" if found else "ok  ", path or "home", name, *(f"\n     {f}" for f in found))
             fails += bool(found)
     browser.close()

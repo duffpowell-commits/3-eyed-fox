@@ -1,0 +1,24 @@
+body{min-height:100vh;background:radial-gradient(ellipse at 20% 0%,color-mix(in srgb,var(--accent) 10%,var(--bg)),var(--bg) 65%)}
+header .wrap,.game{max-width:42rem}
+header a,.game a:not(.btn),summary{display:inline-flex;align-items:center;min-height:48px}
+.game{padding-block:clamp(1.2rem,6vh,4rem) 3rem}
+.genre{display:flex;align-items:center;gap:.9rem;font:750 .8rem system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 .95rem}
+.genre:after{content:"";height:1px;flex:1;background:var(--accent);opacity:.5}
+h1{font-size:clamp(2.35rem,10vw,4rem);line-height:1.07;letter-spacing:-.035em}
+.pitch{font-size:clamp(1.12rem,3vw,1.36rem);line-height:1.45;margin:.95rem 0 1.25rem}
+.btn{background:var(--accent);border:0;width:100%;padding:.9rem 1rem;text-align:center}
+.how,.played p{color:var(--mute);font:400 .94rem/1.5 system-ui,sans-serif;margin:.8rem 0 0}
+aside,.after,.played,details{border-top:1px solid var(--line);margin-top:1.35rem;padding-top:1.2rem}
+.game h2{font-size:1.28rem;color:var(--cream);line-height:1.3;margin:0}
+aside p,details p{margin:.55rem 0 0}
+summary,button{cursor:pointer;color:var(--accent);font:650 1rem system-ui,sans-serif}
+details{padding-top:.35rem;margin-top:.4rem}
+summary:before{content:"+";margin-right:.7rem}
+details[open] summary:before{content:"−"}
+.links{display:flex;gap:.5rem 1.5rem;flex-wrap:wrap}
+.played .links{margin-top:.85rem;gap:.6rem}
+button{padding:.7rem 1rem;min-height:48px;border:1px solid;border-radius:2rem;background:transparent}
+button:disabled{opacity:.6;cursor:default}
+@media(orientation:landscape) and (max-height:500px){
+  .game{padding-top:.8rem}h1{font-size:2rem}.genre{margin-bottom:.4rem}.pitch{margin:.6rem 0;font-size:1rem}
+}
