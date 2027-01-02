@@ -2,7 +2,7 @@
 window.STUDIO = {
   signupAction: "",   // form POST URL from a free provider with double opt-in and unsubscribe
   analyticsSrc: "",   // Keep empty. No third-party analytics script.
-  analyticsSite: ""   // Off until the studio verifies its GoatCounter endpoint.
+  analyticsSite: "https://3idfoxstudios.goatcounter.com/count"
 };
 // Public identifiers for the dedicated GitHub Discussions repository.
 window.STUDIO.talk = {
